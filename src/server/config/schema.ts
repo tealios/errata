@@ -55,6 +55,14 @@ export const ProviderConfigSchema = z.object({
     .union([z.number().min(0).max(2), z.null()])
     .optional()
     .transform((v) => v ?? undefined),
+  /**
+   * Per-model capability overrides set by the user, keyed by model id. Wins
+   * over provider metadata and built-in heuristics.
+   */
+  modelCapabilities: z
+    .record(z.string(), z.object({ images: z.boolean().optional() }))
+    .optional()
+    .default({}),
   createdAt: z.iso.datetime(),
 })
 

@@ -12,6 +12,7 @@ import { fragmentRoutes } from './routes/fragments'
 import { blockRoutes } from './routes/blocks'
 import { librarianRoutes } from './routes/librarian'
 import { characterChatRoutes } from './routes/character-chat'
+import { attachmentRoutes } from './routes/attachments'
 import { generationRoutes } from './routes/generation'
 import { proseChainRoutes } from './routes/prose-chain'
 import { configRoutes } from './routes/config'
@@ -132,6 +133,7 @@ export function createApp(dataDir: string = DATA_DIR) {
     .use(blockRoutes(dataDir))
     .use(librarianRoutes(dataDir))
     .use(characterChatRoutes(dataDir))
+    .use(attachmentRoutes(dataDir))
     .use(generationRoutes(dataDir))
     .use(proseChainRoutes(dataDir))
     .use(configRoutes(dataDir))

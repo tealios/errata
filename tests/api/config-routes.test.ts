@@ -168,8 +168,8 @@ describe('config routes', () => {
     ))
     const modelsBody = await modelsRes.json() as { models: Array<{ id: string }> }
     expect(modelsBody.models).toEqual([
-      { id: 'gemini-3.5-flash', owned_by: 'google', isFree: false },
-      { id: 'gemini-4-argon', owned_by: 'google', isFree: false },
+      { id: 'gemini-3.5-flash', owned_by: 'google', isFree: false, supportsImages: true },
+      { id: 'gemini-4-argon', owned_by: 'google', isFree: false, supportsImages: true },
     ])
 
     const testRes = await app.fetch(new Request('http://localhost/api/config/test-connection', {
