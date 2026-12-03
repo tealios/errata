@@ -131,6 +131,7 @@ export function characterChatRoutes(dataDir: string) {
               ...body.messages.map((m) => ({
                 role: m.role as 'user' | 'assistant',
                 content: m.content,
+                ...(m.images?.length ? { images: m.images } : {}),
                 createdAt: now,
               })),
               {
@@ -162,6 +163,7 @@ export function characterChatRoutes(dataDir: string) {
         messages: t.Array(t.Object({
           role: t.Union([t.Literal('user'), t.Literal('assistant')]),
           content: t.String(),
+          images: t.Optional(t.Array(t.String())),
         })),
       }),
     })

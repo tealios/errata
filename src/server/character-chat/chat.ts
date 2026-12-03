@@ -1,6 +1,8 @@
 import { getFragment } from '../fragments/storage'
 import { instructionRegistry } from '../instructions'
 import { createStreamingRunner } from '../agents/create-streaming-runner'
+import { toModelMessagesWithImages } from '../attachments/messages'
+import { imageSupportForResolved } from '../llm/model-capabilities'
 import type { Fragment } from '../fragments/schema'
 import type { PersonaMode } from './storage'
 import type { ChatStreamEvent, ChatResult } from '../agents/stream-types'
@@ -28,7 +30,7 @@ export interface CharacterChatOptions {
   characterId: string
   persona: PersonaMode
   storyPointFragmentId: string | null
-  messages: Array<{ role: 'user' | 'assistant'; content: string }>
+  messages: Array<{ role: 'user' | 'assistant'; content: string; images?: string[] }>
   maxSteps?: number
 }
 
@@ -72,9 +74,9 @@ export const characterChat = createStreamingRunner<CharacterChatOptions, { chara
     ),
   }),
 
-  messages: ({ opts }) =>
-    opts.messages.map((m) => ({
-      role: m.role as 'user' | 'assistant',
-      content: m.content,
-    })),
+  messages: async ({ opts, dataDir, storyId, resolvedModel }) => {
+    const hasImages = opts.messages.some(m => m.role === 'user' && (m.images?.length ?? 0) > 0)
+    const supportsImages = hasImages ? (await imageSupportForResolved(dataDir, resolvedModel)).images : false
+    return toModelMessagesWithImages(opts.messages, { dataDir, storyId, supportsImages })
+  },
 })

@@ -15,6 +15,8 @@ export interface CharacterChatMessage {
   role: 'user' | 'assistant'
   content: string
   reasoning?: string
+  /** Attachment ids of images pasted into a user turn. */
+  images?: string[]
   createdAt: string
 }
 

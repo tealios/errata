@@ -432,6 +432,7 @@ export function librarianRoutes(dataDir: string) {
         messages: t.Array(t.Object({
           role: t.Union([t.Literal('user'), t.Literal('assistant')]),
           content: t.String(),
+          images: t.Optional(t.Array(t.String())),
           toolCalls: t.Optional(t.Array(t.Object({
             toolName: t.String(),
             args: t.Optional(t.Record(t.String(), t.Any())),
@@ -515,6 +516,7 @@ export function librarianRoutes(dataDir: string) {
         messages: t.Array(t.Object({
           role: t.Union([t.Literal('user'), t.Literal('assistant')]),
           content: t.String(),
+          images: t.Optional(t.Array(t.String())),
           toolCalls: t.Optional(t.Array(t.Object({
             toolName: t.String(),
             args: t.Optional(t.Record(t.String(), t.Any())),

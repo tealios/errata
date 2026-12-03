@@ -401,6 +401,8 @@ export interface ChatHistoryMessage {
   reasoning?: string
   /** Tool calls that backed this assistant turn, compacted for storage. */
   toolCalls?: ChatToolCallRecord[]
+  /** Attachment ids of images pasted into a user turn. */
+  images?: string[]
 }
 
 export interface ChatHistory {

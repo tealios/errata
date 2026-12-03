@@ -21,6 +21,8 @@ export const ChatTranscriptMessageSchema = z.object({
   role: z.union([z.literal('user'), z.literal('assistant')]),
   content: z.string(),
   toolCalls: z.array(ChatToolCallRecordSchema).optional(),
+  /** Attachment ids of images pasted into a user turn. */
+  images: z.array(z.string()).optional(),
 })
 
 export type ChatToolCallRecord = z.infer<typeof ChatToolCallRecordSchema>
@@ -112,13 +114,19 @@ export function formatToolActivity(toolCalls: ChatToolCallRecord[]): string {
 /**
  * Convert a stored transcript into the plain messages handed to the model.
  * Assistant turns that carry a tool record get the record appended; user turns
- * pass through unchanged (any stray record on them is dropped).
+ * pass through unchanged (any stray record on them is dropped). Image ids on
+ * user turns are carried along for `toModelMessagesWithImages` to inline.
  */
 export function toModelMessages(
   messages: ChatTranscriptMessage[],
-): Array<{ role: 'user' | 'assistant'; content: string }> {
+): Array<{ role: 'user' | 'assistant'; content: string; images?: string[] }> {
   return messages.map(message => {
-    if (message.role !== 'assistant' || message.toolCalls === undefined) {
+    if (message.role === 'user') {
+      return message.images?.length
+        ? { role: 'user', content: message.content, images: message.images }
+        : { role: 'user', content: message.content }
+    }
+    if (message.toolCalls === undefined) {
       return { role: message.role, content: message.content }
     }
     const activity = formatToolActivity(message.toolCalls)

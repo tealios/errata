@@ -20,6 +20,7 @@ const ChatInputSchema = z.object({
   messages: z.array(z.object({
     role: z.union([z.literal('user'), z.literal('assistant')]),
     content: z.string(),
+    images: z.array(z.string()).optional(),
   })),
   maxSteps: z.int().positive().optional(),
 })

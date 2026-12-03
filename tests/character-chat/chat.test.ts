@@ -464,5 +464,39 @@ describe('character chat endpoints', () => {
       expect(loaded.messages[1].role).toBe('assistant')
       expect(loaded.messages[1].content).toBe('Greetings, traveler.')
     })
+
+    it('sends pasted images to vision models and persists the ids', async () => {
+      const story = makeStory()
+      await createStory(dataDir, story)
+      await createFragment(dataDir, story.id, makeFragment())
+      const { updateProvider } = await import('@/server/config/storage')
+      await updateProvider(dataDir, 'test-provider', { modelCapabilities: { 'test-model': { images: true } } })
+      const { saveAttachment } = await import('@/server/attachments/storage')
+      const att = await saveAttachment(dataDir, story.id, 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=')
+
+      const conv = await (await createTestConversation(story.id)).json()
+      mockSimpleResponse()
+
+      const res = await app.fetch(
+        new Request(`http://localhost/api/stories/${story.id}/character-chat/conversations/${conv.id}/chat`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ messages: [{ role: 'user', content: 'Recognise this?', images: [att.id] }] }),
+        }),
+      )
+      await readNdjsonStream(res)
+
+      const messages = mockAgentStream.mock.calls[0][0].messages
+      expect(messages[messages.length - 1].content).toEqual([
+        { type: 'text', text: 'Recognise this?' },
+        expect.objectContaining({ type: 'image', mediaType: 'image/png' }),
+      ])
+
+      await new Promise((r) => setTimeout(r, 100))
+      const loaded = await (await app.fetch(
+        new Request(`http://localhost/api/stories/${story.id}/character-chat/conversations/${conv.id}`),
+      )).json()
+      expect(loaded.messages[0].images).toEqual([att.id])
+    })
   })
 })

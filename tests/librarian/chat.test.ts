@@ -565,4 +565,74 @@ describe('librarian chat endpoint', () => {
     ])
     expect(history.messages[1].toolCalls).toEqual([{ toolName: 'createFragment', result: { ok: true, id: 'ch-orin' } }])
   })
+
+  describe('pasted images', () => {
+    const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII='
+
+    function mockFinish() {
+      mockAgentStream.mockResolvedValue({
+        fullStream: createMockFullStream([{ type: 'finish', finishReason: 'stop', stepCount: 1 }]),
+        text: Promise.resolve('A lighthouse.'),
+        reasoning: Promise.resolve(''),
+        toolCalls: Promise.resolve([]),
+        finishReason: Promise.resolve('stop'),
+        steps: Promise.resolve([]),
+      })
+    }
+
+    async function sendWithImage(storyId: string) {
+      const { saveAttachment } = await import('@/server/attachments/storage')
+      const att = await saveAttachment(dataDir, storyId, PNG)
+      const res = await app.fetch(
+        new Request(`http://localhost/api/stories/${storyId}/librarian/chat`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ messages: [{ role: 'user', content: 'What is this?', images: [att.id] }] }),
+        }),
+      )
+      await res.text()
+      return att.id
+    }
+
+    async function setImageOverride(images: boolean) {
+      const { updateProvider } = await import('@/server/config/storage')
+      await updateProvider(dataDir, 'test-provider', { modelCapabilities: { 'test-model': { images } } })
+    }
+
+    it('sends image parts to vision models and persists the ids', async () => {
+      const story = makeStory()
+      await createStory(dataDir, story)
+      await setImageOverride(true)
+      mockFinish()
+
+      const attId = await sendWithImage(story.id)
+
+      const messages = mockAgentStream.mock.calls[0][0].messages
+      const last = messages[messages.length - 1]
+      expect(last.role).toBe('user')
+      expect(last.content).toEqual([
+        { type: 'text', text: 'What is this?' },
+        expect.objectContaining({ type: 'image', mediaType: 'image/png' }),
+      ])
+
+      await new Promise(r => setTimeout(r, 50))
+      const { getChatHistory } = await import('@/server/librarian/storage')
+      const history = await getChatHistory(dataDir, story.id)
+      expect(history.messages[0].images).toEqual([attId])
+    })
+
+    it('replaces images with a note for text-only models', async () => {
+      const story = makeStory()
+      await createStory(dataDir, story)
+      await setImageOverride(false)
+      mockFinish()
+
+      await sendWithImage(story.id)
+
+      const messages = mockAgentStream.mock.calls[0][0].messages
+      const last = messages[messages.length - 1]
+      expect(typeof last.content).toBe('string')
+      expect(last.content).toMatch(/cannot view images/)
+    })
+  })
 })
