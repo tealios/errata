@@ -18,11 +18,17 @@ export const config = {
       body: JSON.stringify({ providerId }),
     }),
   listModels: (providerId: string) =>
-    apiFetch<{ models: Array<{ id: string; owned_by?: string; isFree?: boolean }>; error?: string }>(`/config/providers/${providerId}/models`),
+    apiFetch<{ models: Array<{ id: string; owned_by?: string; isFree?: boolean; supportsImages?: boolean }>; error?: string }>(`/config/providers/${providerId}/models`),
   testModels: (data: { baseURL: string; apiKey: string; preset?: string; customHeaders?: Record<string, string> }) =>
     apiFetch<{ models: Array<{ id: string; owned_by?: string; isFree?: boolean }>; error?: string }>('/config/test-models', { method: 'POST', body: JSON.stringify(data) }),
   testConnection: (data: { providerId?: string; baseURL?: string; apiKey?: string; model: string; preset?: string; customHeaders?: Record<string, string> }) =>
     apiFetch<{ ok: boolean; reply?: string; error?: string }>('/config/test-connection', { method: 'POST', body: JSON.stringify(data) }),
+  /** Override whether a model accepts images; `null` clears the override. */
+  setModelImageSupport: (providerId: string, modelId: string, images: boolean | null) =>
+    apiFetch<GlobalConfigSafe>(`/config/providers/${providerId}/model-capabilities`, {
+      method: 'PUT',
+      body: JSON.stringify({ modelId, images }),
+    }),
   startOpenRouterOAuth: () =>
     apiFetch<{ authUrl: string; error?: string }>('/config/openrouter/oauth/start', { method: 'POST' }),
   exchangeOpenRouterOAuth: (data: { code: string; codeVerifier: string; codeChallengeMethod?: 'S256' | 'plain' }) =>

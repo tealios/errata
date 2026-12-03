@@ -23,6 +23,8 @@ export { folders } from './folders'
 export { sharing } from './sharing'
 export { erratanet } from './erratanet'
 export { storySetup } from './story-setup'
+export { attachments } from './attachments'
+export type { UploadedAttachment, ModelImageCapability } from './attachments'
 export type {
   StorySetupChecklistItem,
   StorySetupChecklistKey,
@@ -55,6 +57,7 @@ import { folders } from './folders'
 import { sharing } from './sharing'
 import { erratanet } from './erratanet'
 import { storySetup } from './story-setup'
+import { attachments } from './attachments'
 
 export const api = {
   stories,
@@ -76,4 +79,5 @@ export const api = {
   sharing,
   erratanet,
   storySetup,
+  attachments,
 }

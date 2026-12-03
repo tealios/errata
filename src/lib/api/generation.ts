@@ -5,16 +5,19 @@ import type { GenerationLogSummary, GenerationLog, SuggestionDirection, Clarific
 export interface ClarifyOpts {
   clarifications?: Clarification[]
   clarifyRound?: number
+  /** Attachment ids of reference images pasted with the direction. */
+  images?: string[]
 }
 
 export function clarifyBody(opts?: ClarifyOpts): Record<string, unknown> {
   const clarifications = opts?.clarifications ?? []
   const round = opts?.clarifyRound ?? 0
+  const images = opts?.images?.length ? { images: opts.images } : {}
   // Send the round even with no clarifications so "write anyway" (a high
   // force-proceed round) actually withholds the ask tool server-side. Without
   // this, skipping on the first round would just re-ask.
-  if (!clarifications.length && round <= 0) return {}
-  return { clarifications, clarifyRound: round }
+  if (!clarifications.length && round <= 0) return images
+  return { clarifications, clarifyRound: round, ...images }
 }
 
 export const generation = {

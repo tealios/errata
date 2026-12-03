@@ -244,7 +244,7 @@ export interface ChatToolCallRecord {
 }
 
 export interface ChatHistory {
-  messages: Array<{ role: 'user' | 'assistant'; content: string; reasoning?: string; toolCalls?: ChatToolCallRecord[] }>
+  messages: Array<{ role: 'user' | 'assistant'; content: string; reasoning?: string; toolCalls?: ChatToolCallRecord[]; images?: string[] }>
   updatedAt: string
 }
 
@@ -265,6 +265,8 @@ export interface ProviderConfigSafe {
   enabled: boolean
   customHeaders?: Record<string, string>
   temperature?: number
+  /** Per-model capability overrides, keyed by model id. */
+  modelCapabilities?: Record<string, { images?: boolean }>
   createdAt: string
 }
 
@@ -500,6 +502,8 @@ export interface CharacterChatMessage {
   role: 'user' | 'assistant'
   content: string
   reasoning?: string
+  /** Attachment ids of images pasted into a user turn. */
+  images?: string[]
   createdAt: string
 }
 

@@ -20,7 +20,7 @@ export interface AssistantMessage {
 }
 
 export type ChatMessage =
-  | { role: 'user'; content: string }
+  | { role: 'user'; content: string; images?: string[] }
   | AssistantMessage
 
 export function ToolCallCard({ tc, defaultExpanded = false }: { tc: ToolCallInfo; defaultExpanded?: boolean }) {

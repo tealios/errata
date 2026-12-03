@@ -12,6 +12,12 @@ import {
   type AssistantMessage,
   type ChatMessage,
 } from '@/components/chat/ChatMessageParts'
+import {
+  useImageAttachments,
+  AttachmentTray,
+  AttachImageButton,
+  MessageImages,
+} from '@/components/chat/image-attachments'
 
 interface LibrarianChatProps {
   storyId: string
@@ -30,6 +36,7 @@ export function LibrarianChat({ storyId, conversationId, initialInput }: Librari
   const textareaRef = useRef<HTMLTextAreaElement>(null)
   const initialInputAppliedRef = useRef<string | null>(null)
   const prevConversationIdRef = useRef<string | null | undefined>(undefined)
+  const attachments = useImageAttachments({ storyId, role: 'librarian.chat' })
 
   // Reset state when conversationId changes
   useEffect(() => {
@@ -87,7 +94,7 @@ export function LibrarianChat({ storyId, conversationId, initialInput }: Librari
               } : {}),
             }
           }
-          return { role: 'user' as const, content: m.content }
+          return { role: 'user' as const, content: m.content, ...(m.images?.length ? { images: m.images } : {}) }
         }))
       }
       setLoaded(true)
@@ -129,12 +136,14 @@ export function LibrarianChat({ storyId, conversationId, initialInput }: Librari
 
   const handleSend = useCallback(async () => {
     const text = input.trim()
-    if (!text || isStreaming) return
+    const images = attachments.readyIds
+    if ((!text && images.length === 0) || isStreaming || attachments.isUploading) return
 
     setInput('')
     setError(null)
+    attachments.clear()
 
-    const userMessage: ChatMessage = { role: 'user', content: text }
+    const userMessage: ChatMessage = { role: 'user', content: text, ...(images.length ? { images } : {}) }
     const updatedMessages = [...messages, userMessage]
     setMessages(updatedMessages)
 
@@ -157,7 +166,9 @@ export function LibrarianChat({ storyId, conversationId, initialInput }: Librari
               ...(tc.error !== undefined ? { error: tc.error } : {}),
             })),
           }
-        : { role: m.role, content: m.content })
+        : m.role === 'user' && m.images?.length
+          ? { role: m.role, content: m.content, images: m.images }
+          : { role: m.role, content: m.content })
 
       const stream = conversationId
         ? await api.librarian.conversationChat(storyId, conversationId, apiMessages)
@@ -241,7 +252,7 @@ export function LibrarianChat({ storyId, conversationId, initialInput }: Librari
       setIsStreaming(false)
       textareaRef.current?.focus()
     }
-  }, [input, isStreaming, messages, storyId, conversationId, queryClient, historyQueryKey])
+  }, [input, isStreaming, messages, storyId, conversationId, queryClient, historyQueryKey, attachments])
 
   // Touch keyboards have no Shift+Enter: Enter makes a new line, the button sends.
   const isCoarsePointer = useIsCoarsePointer()
@@ -283,7 +294,10 @@ export function LibrarianChat({ storyId, conversationId, initialInput }: Librari
                     streaming={isStreaming && i === messages.length - 1}
                   />
                 ) : (
-                  <div className="break-words whitespace-pre-wrap">{msg.content}</div>
+                  <>
+                    <MessageImages storyId={storyId} ids={msg.images} className={msg.content ? 'mb-1.5' : ''} />
+                    {msg.content && <div className="break-words whitespace-pre-wrap">{msg.content}</div>}
+                  </>
                 )}
               </div>
             </div>
@@ -300,13 +314,20 @@ export function LibrarianChat({ storyId, conversationId, initialInput }: Librari
       </ScrollArea>
 
       {/* Input area */}
-      <div className="border-t border-border/30 p-3 space-y-2">
+      <div
+        className="border-t border-border/30 p-3 space-y-2"
+        onDragOver={attachments.handleDragOver}
+        onDrop={attachments.handleDrop}
+      >
+        <AttachmentTray attachments={attachments} />
         <div className="flex gap-2 items-end">
+          <AttachImageButton attachments={attachments} disabled={isStreaming} />
           <Textarea
             ref={textareaRef}
             value={input}
             onChange={(e) => setInput(e.target.value)}
             onKeyDown={handleKeyDown}
+            onPaste={attachments.handlePaste}
             placeholder="Ask the librarian..."
             disabled={isStreaming}
             className="min-h-[40px] max-h-[400px] resize-none text-xs bg-transparent placeholder:italic placeholder:text-muted-foreground flex-1"
@@ -316,7 +337,7 @@ export function LibrarianChat({ storyId, conversationId, initialInput }: Librari
           <Button
             size="icon"
             className="size-8 shrink-0"
-            disabled={!input.trim() || isStreaming}
+            disabled={(!input.trim() && attachments.readyIds.length === 0) || isStreaming || attachments.isUploading}
             onClick={handleSend}
             data-component-id="librarian-chat-send"
           >

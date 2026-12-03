@@ -44,7 +44,7 @@ export const characterChat = {
   chat: (
     storyId: string,
     conversationId: string,
-    messages: Array<{ role: 'user' | 'assistant'; content: string }>,
+    messages: Array<{ role: 'user' | 'assistant'; content: string; images?: string[] }>,
   ) =>
     fetchEventStream(
       `/stories/${storyId}/character-chat/conversations/${conversationId}/chat`,

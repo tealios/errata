@@ -15,6 +15,12 @@ import {
 } from '@/components/chat/ChatMessageParts'
 import { CharacterAvatar } from '@/components/shared/CharacterAvatar'
 import { ChatConfig } from './ChatConfig'
+import {
+  useImageAttachments,
+  AttachmentTray,
+  AttachImageButton,
+  MessageImages,
+} from '@/components/chat/image-attachments'
 import { ConversationList } from './ConversationList'
 
 interface CharacterChatViewProps {
@@ -38,6 +44,7 @@ export function CharacterChatView({ storyId, initialCharacterId, onClose }: Char
   const [isStreaming, setIsStreaming] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [showConversations, setShowConversations] = useState(false)
+  const attachments = useImageAttachments({ storyId, role: 'character-chat.chat' })
 
   const messagesEndRef = useRef<HTMLDivElement>(null)
   const textareaRef = useRef<HTMLTextAreaElement>(null)
@@ -139,7 +146,7 @@ export function CharacterChatView({ storyId, initialCharacterId, onClose }: Char
             ...(m.reasoning ? { reasoning: m.reasoning } : {}),
           }
         }
-        return { role: 'user' as const, content: m.content }
+        return { role: 'user' as const, content: m.content, ...(m.images?.length ? { images: m.images } : {}) }
       }))
       setError(null)
       setShowConversations(false)
@@ -151,12 +158,14 @@ export function CharacterChatView({ storyId, initialCharacterId, onClose }: Char
   // Send a message
   const handleSend = useCallback(async () => {
     const text = input.trim()
-    if (!text || isStreaming || !characterId) return
+    const images = attachments.readyIds
+    if ((!text && images.length === 0) || isStreaming || !characterId || attachments.isUploading) return
 
     setInput('')
     setError(null)
+    attachments.clear()
 
-    const userMessage: ChatMessage = { role: 'user', content: text }
+    const userMessage: ChatMessage = { role: 'user', content: text, ...(images.length ? { images } : {}) }
     const updatedMessages = [...messages, userMessage]
     setMessages(updatedMessages)
 
@@ -178,10 +187,10 @@ export function CharacterChatView({ storyId, initialCharacterId, onClose }: Char
         setConversationId(conv.id)
       }
 
-      // Build API messages (text only)
       const apiMessages = updatedMessages.map((m) => ({
         role: m.role,
         content: m.content,
+        ...(m.role === 'user' && m.images?.length ? { images: m.images } : {}),
       }))
 
       const stream = await api.characterChat.chat(storyId, activeConvId, apiMessages)
@@ -244,7 +253,7 @@ export function CharacterChatView({ storyId, initialCharacterId, onClose }: Char
       setIsStreaming(false)
       textareaRef.current?.focus()
     }
-  }, [input, isStreaming, characterId, messages, conversationId, storyId, persona, storyPointId, queryClient])
+  }, [input, isStreaming, characterId, messages, conversationId, storyId, persona, storyPointId, queryClient, attachments])
 
   // Touch keyboards have no Shift+Enter: Enter makes a new line, the button sends.
   const isCoarsePointer = useIsCoarsePointer()
@@ -348,7 +357,10 @@ export function CharacterChatView({ storyId, initialCharacterId, onClose }: Char
                       </div>
                     </div>
                   ) : (
-                    <div className="break-words whitespace-pre-wrap">{msg.content}</div>
+                    <>
+                      <MessageImages storyId={storyId} ids={msg.images} className={msg.content ? 'mb-2' : ''} />
+                      {msg.content && <div className="break-words whitespace-pre-wrap">{msg.content}</div>}
+                    </>
                   )}
                 </div>
               </div>
@@ -367,13 +379,20 @@ export function CharacterChatView({ storyId, initialCharacterId, onClose }: Char
 
       {/* Input */}
       <div className="border-t border-border/20 bg-card/20">
-        <div className="max-w-2xl mx-auto px-4 py-3">
+        <div
+          className="max-w-2xl mx-auto px-4 py-3"
+          onDragOver={attachments.handleDragOver}
+          onDrop={attachments.handleDrop}
+        >
+          <AttachmentTray attachments={attachments} className="mb-2" />
           <div className="flex gap-2 items-end">
+            <AttachImageButton attachments={attachments} disabled={isStreaming || !characterId} className="size-9" />
             <Textarea
               ref={textareaRef}
               value={input}
               onChange={(e) => setInput(e.target.value)}
               onKeyDown={handleKeyDown}
+              onPaste={attachments.handlePaste}
               placeholder={
                 selectedCharacter
                   ? `Say something to ${selectedCharacter.name}...`
@@ -389,7 +408,7 @@ export function CharacterChatView({ storyId, initialCharacterId, onClose }: Char
             <Button
               size="icon"
               className="size-9 shrink-0"
-              disabled={!input.trim() || isStreaming || !characterId}
+              disabled={(!input.trim() && attachments.readyIds.length === 0) || isStreaming || !characterId || attachments.isUploading}
               onClick={handleSend}
               data-component-id="character-chat-send"
             >
