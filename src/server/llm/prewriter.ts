@@ -1,6 +1,8 @@
-import { tool, ToolLoopAgent, stepCountIs, hasToolCall, type ToolSet } from 'ai'
+import { tool, ToolLoopAgent, stepCountIs, hasToolCall, type ToolSet, type ModelMessage } from 'ai'
 import { z } from 'zod/v4'
 import { getModel, buildProviderOptions } from './client'
+import { imageSupportForResolved } from './model-capabilities'
+import { appendImagesToLastUserMessage } from '../attachments/messages'
 import { compileBlocks, expandMessagesFragmentTags, type ContextBlock, type ContextMessage } from './context-builder'
 import { compileAgentContext } from '../agents/compile-agent-context'
 import { instructionRegistry } from '../instructions'
@@ -178,6 +180,8 @@ export interface RunPrewriterArgs {
   round?: number
   /** How much the prewriter deliberates (brief length + depth). Defaults to 'normal'. */
   reasoning?: PrewriterReasoning
+  /** Attachment ids of reference images the author pasted with their direction. */
+  images?: string[]
 }
 
 export interface PrewriterResult {
@@ -200,7 +204,7 @@ export interface PrewriterResult {
  * that the writer will use instead of the full context.
  */
 export async function runPrewriter(args: RunPrewriterArgs): Promise<PrewriterResult> {
-  const { dataDir, storyId, compiledMessages, authorInput, mode, tools, maxSteps = 3, abortSignal, onEvent, disableThinking = false, clarifyEnabled = false, clarifications = [], round = 0, reasoning = 'normal' } = args
+  const { dataDir, storyId, compiledMessages, authorInput, mode, tools, maxSteps = 3, abortSignal, onEvent, disableThinking = false, clarifyEnabled = false, clarifications = [], round = 0, reasoning = 'normal', images = [] } = args
   const requestLogger = logger.child({ storyId })
   const canAskQuestions = clarifyEnabled && round < MAX_CLARIFY_ROUNDS
 
@@ -356,8 +360,15 @@ export async function runPrewriter(args: RunPrewriterArgs): Promise<PrewriterRes
   let fullReasoning = ''
   let stepCount = 0
   let terminalToolReturned = false
+  const streamMessages = images.length > 0
+    ? await appendImagesToLastUserMessage(prewriterMessages as ModelMessage[], images, {
+        dataDir,
+        storyId,
+        supportsImages: (await imageSupportForResolved(dataDir, resolvedModel)).images,
+      })
+    : prewriterMessages
   const result = await agent.stream({
-    messages: prewriterMessages,
+    messages: streamMessages,
     abortSignal,
   })
 

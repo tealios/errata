@@ -425,6 +425,50 @@ describe('generation endpoint', () => {
     expect(fragments[0].type).toBe('prose')
   })
 
+  it('attaches pasted images to the writer prompt and records them on the fragment', async () => {
+    const { updateProvider } = await import('@/server/config/storage')
+    await updateProvider(dataDir, 'test-provider', { modelCapabilities: { 'test-model': { images: true } } })
+    const { saveAttachment } = await import('@/server/attachments/storage')
+    const att = await saveAttachment(dataDir, storyId, 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=')
+    mockAgentStream.mockResolvedValue(createMockStreamResult('The lighthouse leaned.') as any)
+
+    const res = await api(`/stories/${storyId}/generate`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ input: 'Describe this place', images: [att.id, '../nope'], saveResult: true }),
+    })
+    await res.text()
+    await new Promise((r) => setTimeout(r, 100))
+
+    const messages = mockAgentStream.mock.calls[0][0].messages as Array<{ role: string; content: unknown }>
+    const lastUser = [...messages].reverse().find(m => m.role === 'user')!
+    const parts = lastUser.content as Array<{ type: string }>
+    expect(parts.filter(p => p.type === 'image')).toHaveLength(1)
+    expect(parts[parts.length - 1]).toMatchObject({ type: 'image', mediaType: 'image/png' })
+
+    const [fragment] = await listFragments(dataDir, storyId, 'prose')
+    expect(fragment.meta.generatedImages).toEqual([att.id])
+  })
+
+  it('tells a text-only writer that images were attached instead of sending them', async () => {
+    const { saveAttachment } = await import('@/server/attachments/storage')
+    const att = await saveAttachment(dataDir, storyId, 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=')
+    mockAgentStream.mockResolvedValue(createMockStreamResult('Prose.') as any)
+
+    const res = await api(`/stories/${storyId}/generate`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ input: 'Describe this place', images: [att.id] }),
+    })
+    await res.text()
+
+    const messages = mockAgentStream.mock.calls[0][0].messages as Array<{ role: string; content: unknown }>
+    const lastUser = [...messages].reverse().find(m => m.role === 'user')!
+    const parts = lastUser.content as Array<{ type: string; text?: string }>
+    expect(parts.some(p => p.type === 'image')).toBe(false)
+    expect(parts[parts.length - 1].text).toMatch(/cannot view images/)
+  })
+
   it('POST /stories/:storyId/generate schedules librarian analysis by default after save', async () => {
     mockAgentStream.mockResolvedValue(
       createMockStreamResult('The dragon roared.') as any,
