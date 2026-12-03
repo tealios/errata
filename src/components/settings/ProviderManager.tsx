@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { Plus, Trash2, Star, Pencil, RefreshCw, Loader2, X, ArrowLeft, Minus, Zap, Copy, KeyRound } from 'lucide-react'
 import { EmptyHint, Hint } from '@/components/ui/prose-text'
+import { SegmentedControl } from './primitives'
 
 const PRESETS = {
   deepseek: { name: 'DeepSeek', baseURL: 'https://api.deepseek.com', defaultModel: 'deepseek-v4-flash', models: ['deepseek-v4-flash', 'deepseek-v4-pro'] },
@@ -30,7 +31,7 @@ interface FormState {
   temperature: string // stored as string for input; '' means unset
 }
 
-type ModelOption = { id: string; owned_by?: string; isFree?: boolean }
+type ModelOption = { id: string; owned_by?: string; isFree?: boolean; supportsImages?: boolean }
 
 const emptyForm: FormState = { preset: 'deepseek', name: 'DeepSeek', baseURL: 'https://api.deepseek.com', apiKey: '', defaultModel: 'deepseek-v4-flash', customHeaders: [], temperature: '' }
 
@@ -551,6 +552,15 @@ export function ProviderPanel({ onClose }: { onClose: () => void }) {
               </p>
             </div>
 
+            {editingId && form.defaultModel && (
+              <ImageInputSetting
+                providerId={editingId}
+                modelId={form.defaultModel}
+                overrides={config?.providers.find(p => p.id === editingId)?.modelCapabilities ?? {}}
+                detected={fetchedModels.find(m => m.id === form.defaultModel)?.supportsImages}
+              />
+            )}
+
             {/* Actions */}
             <div className="flex gap-2 pt-2">
               <Button
@@ -700,4 +710,85 @@ export function useModelFetcher() {
   }
 
   return { models, fetching, error, fetchModels, reset }
+}
+
+type ImageMode = 'auto' | 'yes' | 'no'
+
+/**
+ * Whether a model reads pasted images. "Auto" trusts provider metadata and
+ * known model families; the override is for everything those miss. Applies
+ * immediately (it isn't part of the provider form's Save).
+ */
+function ImageInputSetting({
+  providerId,
+  modelId,
+  overrides,
+  detected,
+}: {
+  providerId: string
+  modelId: string
+  overrides: Record<string, { images?: boolean }>
+  detected?: boolean
+}) {
+  const queryClient = useQueryClient()
+  const override = overrides[modelId]?.images
+  const mode: ImageMode = override === true ? 'yes' : override === false ? 'no' : 'auto'
+  const others = Object.entries(overrides).filter(([id, cap]) => id !== modelId && typeof cap.images === 'boolean')
+
+  const mutation = useMutation({
+    mutationFn: ({ model, images }: { model: string; images: boolean | null }) =>
+      api.config.setModelImageSupport(providerId, model, images),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ['global-config'] })
+      await queryClient.invalidateQueries({ queryKey: ['model-capabilities'] })
+    },
+  })
+
+  const autoHint = detected === true
+    ? 'The provider reports this model reads images.'
+    : detected === false
+      ? 'The provider reports this model is text-only.'
+      : 'Detected from provider metadata or the model name when possible.'
+
+  return (
+    <div>
+      <div className="flex items-center justify-between gap-3">
+        <label className="text-xs font-medium text-muted-foreground block">Image input</label>
+        <SegmentedControl<ImageMode>
+          value={mode}
+          disabled={mutation.isPending}
+          options={[
+            { value: 'auto', label: 'Auto' },
+            { value: 'yes', label: 'Reads images' },
+            { value: 'no', label: 'Text only' },
+          ]}
+          onChange={(next) => mutation.mutate({ model: modelId, images: next === 'auto' ? null : next === 'yes' })}
+        />
+      </div>
+      <p className="text-[0.6875rem] text-muted-foreground mt-1">
+        For <span className="font-mono">{modelId}</span>. {mode === 'auto' ? autoHint : 'Overrides detection.'} Pasted images only reach models that read them.
+      </p>
+      {others.length > 0 && (
+        <ul className="mt-1.5 space-y-0.5">
+          {others.map(([id, cap]) => (
+            <li key={id} className="flex items-center gap-2 text-[0.6875rem] text-muted-foreground">
+              <span className="font-mono truncate">{id}</span>
+              <span>· {cap.images ? 'reads images' : 'text only'}</span>
+              <button
+                type="button"
+                className="ml-auto hover:text-foreground transition-colors"
+                disabled={mutation.isPending}
+                onClick={() => mutation.mutate({ model: id, images: null })}
+              >
+                Reset
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {mutation.error && (
+        <p className="text-[0.6875rem] text-destructive mt-1">{mutation.error.message}</p>
+      )}
+    </div>
+  )
 }

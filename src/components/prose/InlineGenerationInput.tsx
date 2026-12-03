@@ -7,6 +7,7 @@ import { PenLine, ArrowRight, Pause, Compass, RefreshCw, Loader2, PenSquare, Typ
 import { cn } from '@/lib/utils'
 import type { SuggestionDirection, ClarifyQuestion, Clarification } from '@/lib/api/types'
 import { QuestionCard } from '@/components/generation/QuestionCard'
+import { useImageAttachments, AttachmentTray, AttachImageButton } from '@/components/chat/image-attachments'
 
 // A round high enough that the server withholds the ask tool and must write —
 // used by "Skip & write" to proceed without answering.
@@ -56,7 +57,9 @@ export function InlineGenerationInput({
   const composeTextareaRef = useRef<HTMLTextAreaElement>(null)
   const abortRef = useRef<AbortController | null>(null)
   // In-flight generation context, preserved across the clarify round trip.
-  const genCtxRef = useRef<{ input: string; clarifications: Clarification[]; round: number }>({ input: '', clarifications: [], round: 0 })
+  const genCtxRef = useRef<{ input: string; clarifications: Clarification[]; round: number; images: string[] }>({ input: '', clarifications: [], round: 0, images: [] })
+  const attachments = useImageAttachments({ storyId, role: 'generation.writer' })
+  const clearAttachments = attachments.clear
 
   // Mode state with localStorage persistence
   const [mode, setMode] = useState<InputMode>(() => {
@@ -149,6 +152,7 @@ export function InlineGenerationInput({
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['story', storyId] })
+      queryClient.invalidateQueries({ queryKey: ['model-capabilities', storyId] })
     },
   })
 
@@ -169,21 +173,23 @@ export function InlineGenerationInput({
 
   const prewriterDirectionsRef = useRef<SuggestionDirection[] | null>(null)
 
-  const handleGenerateWithInput = useCallback(async (generationInput: string, clarifications: Clarification[] = [], round = 0) => {
+  const handleGenerateWithInput = useCallback(async (generationInput: string, clarifications: Clarification[] = [], round = 0, images: string[] = []) => {
     if (!generationInput.trim() || isGenerating) return
 
     onGenerationStart()
     setError(null)
     setPendingQuestions(null)
     prewriterDirectionsRef.current = null
-    genCtxRef.current = { input: generationInput, clarifications, round }
+    genCtxRef.current = { input: generationInput, clarifications, round, images }
 
     const ac = new AbortController()
     abortRef.current = ac
     let askedQuestions: ClarifyQuestion[] | null = null
 
     try {
-      const opts = clarifications.length || round > 0 ? { clarifications, clarifyRound: round } : undefined
+      const opts = clarifications.length || round > 0 || images.length
+        ? { clarifications, clarifyRound: round, images }
+        : undefined
       const stream = await api.generation.generateAndSave(storyId, generationInput, ac.signal, opts)
 
       const reader = stream.getReader()
@@ -275,6 +281,7 @@ export function InlineGenerationInput({
       }
 
       setInput('')
+      if (images.length) clearAttachments()
       onGenerationComplete()
     } catch (err) {
       // User-initiated abort — not an error
@@ -289,22 +296,23 @@ export function InlineGenerationInput({
     } finally {
       abortRef.current = null
     }
-  }, [storyId, isGenerating, onGenerationStart, onGenerationStream, onGenerationThoughts, onGenerationComplete, onGenerationError, queryClient])
+  }, [storyId, isGenerating, onGenerationStart, onGenerationStream, onGenerationThoughts, onGenerationComplete, onGenerationError, queryClient, clearAttachments])
 
   const handleGenerate = () => {
-    handleGenerateWithInput(input)
+    if (attachments.isUploading) return
+    handleGenerateWithInput(input, [], 0, attachments.readyIds)
   }
 
   const handleAnswers = useCallback((answers: Clarification[]) => {
-    const { input: gi, clarifications, round } = genCtxRef.current
+    const { input: gi, clarifications, round, images } = genCtxRef.current
     setPendingQuestions(null)
-    handleGenerateWithInput(gi, [...clarifications, ...answers], round + 1)
+    handleGenerateWithInput(gi, [...clarifications, ...answers], round + 1, images)
   }, [handleGenerateWithInput])
 
   const handleSkipQuestions = useCallback(() => {
-    const { input: gi, clarifications } = genCtxRef.current
+    const { input: gi, clarifications, images } = genCtxRef.current
     setPendingQuestions(null)
-    handleGenerateWithInput(gi, clarifications, FORCE_PROCEED_ROUND)
+    handleGenerateWithInput(gi, clarifications, FORCE_PROCEED_ROUND, images)
   }, [handleGenerateWithInput])
 
   const handleStop = () => {
@@ -435,25 +443,29 @@ export function InlineGenerationInput({
 
         {/* Freeform mode — original textarea */}
         {mode === 'freeform' && (
-          <textarea
-            ref={textareaRef}
-            data-component-id="inline-generation-input"
-            value={input}
-            onChange={(e) => setInput(e.target.value)}
-            onFocus={() => setIsFocused(true)}
-            onBlur={() => setIsFocused(false)}
-            placeholder="What happens next..."
-            rows={1}
-            className="w-full resize-none bg-transparent border-none outline-none px-4 pt-1.5 pb-2 font-prose text-[0.9375rem] leading-relaxed text-foreground placeholder:text-muted-foreground placeholder:italic disabled:opacity-40"
-            style={{ minHeight: '44px', maxHeight: '200px', overflowY: 'auto', scrollbarWidth: 'none' }}
-            disabled={isGenerating}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
-                e.preventDefault()
-                handleGenerate()
-              }
-            }}
-          />
+          <div onDragOver={attachments.handleDragOver} onDrop={attachments.handleDrop}>
+            <textarea
+              ref={textareaRef}
+              data-component-id="inline-generation-input"
+              value={input}
+              onChange={(e) => setInput(e.target.value)}
+              onFocus={() => setIsFocused(true)}
+              onBlur={() => setIsFocused(false)}
+              placeholder="What happens next..."
+              rows={1}
+              className="w-full resize-none bg-transparent border-none outline-none px-4 pt-1.5 pb-2 font-prose text-[0.9375rem] leading-relaxed text-foreground placeholder:text-muted-foreground placeholder:italic disabled:opacity-40"
+              style={{ minHeight: '44px', maxHeight: '200px', overflowY: 'auto', scrollbarWidth: 'none' }}
+              disabled={isGenerating}
+              onPaste={attachments.handlePaste}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
+                  e.preventDefault()
+                  handleGenerate()
+                }
+              }}
+            />
+            <AttachmentTray attachments={attachments} className="px-4 pb-2" />
+          </div>
         )}
 
         {/* Guided mode */}
@@ -654,6 +666,9 @@ export function InlineGenerationInput({
                 </select>
               </div>
             )}
+            {mode === 'freeform' && (
+              <AttachImageButton attachments={attachments} disabled={isGenerating} className="size-7" />
+            )}
           </div>
 
           {/* Right: Write/Stop/Add button + shortcut hint */}
@@ -679,7 +694,7 @@ export function InlineGenerationInput({
                 size="sm"
                 className="h-7 text-xs gap-1.5 rounded-lg font-medium"
                 onClick={handleGenerate}
-                disabled={!input.trim()}
+                disabled={!input.trim() || attachments.isUploading}
                 data-component-id="inline-generation-submit"
               >
                 <PenLine className="size-3" />
