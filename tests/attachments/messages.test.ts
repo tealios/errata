@@ -63,6 +63,17 @@ describe('attachment message assembly', () => {
     expect((messages[1].content as unknown[]).length).toBe(2)
   })
 
+  it('uses a custom note for a text-only model when given one', async () => {
+    const messages: ModelMessage[] = [{ role: 'user', content: 'plan this' }]
+    const out = await appendImagesToLastUserMessage(messages, [attId], {
+      dataDir, storyId: 's1', supportsImages: false, unseenNote: '[the writer will see it]',
+    })
+    expect(out[0].content).toEqual([
+      { type: 'text', text: 'plan this' },
+      { type: 'text', text: '[the writer will see it]' },
+    ])
+  })
+
   it('is a no-op without images', async () => {
     const messages: ModelMessage[] = [{ role: 'user', content: 'x' }]
     expect(await appendImagesToLastUserMessage(messages, [], { dataDir, storyId: 's1', supportsImages: true })).toBe(messages)

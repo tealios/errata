@@ -12,6 +12,8 @@ export interface ImageAttachOptions {
   storyId: string
   /** Whether the target model accepts image input. */
   supportsImages: boolean
+  /** Replaces the default note shown to a model that can't view the images. */
+  unseenNote?: string
 }
 
 function unseenNote(count: number): string {
@@ -78,7 +80,7 @@ export async function appendImagesToLastUserMessage(
 
   let extra: Array<TextPart | ImagePart>
   if (!opts.supportsImages) {
-    extra = [{ type: 'text', text: unseenNote(imageIds.length) }]
+    extra = [{ type: 'text', text: opts.unseenNote ?? unseenNote(imageIds.length) }]
   } else {
     const images = await loadImageParts(opts.dataDir, opts.storyId, imageIds)
     if (images.length === 0) return messages

@@ -1,7 +1,7 @@
 import { tool, ToolLoopAgent, stepCountIs, hasToolCall, type ToolSet, type ModelMessage } from 'ai'
 import { z } from 'zod/v4'
 import { getModel, buildProviderOptions } from './client'
-import { imageSupportForResolved } from './model-capabilities'
+import { imageSupportForResolved, resolveRoleImageSupport } from './model-capabilities'
 import { appendImagesToLastUserMessage } from '../attachments/messages'
 import { compileBlocks, expandMessagesFragmentTags, type ContextBlock, type ContextMessage } from './context-builder'
 import { compileAgentContext } from '../agents/compile-agent-context'
@@ -365,6 +365,7 @@ export async function runPrewriter(args: RunPrewriterArgs): Promise<PrewriterRes
         dataDir,
         storyId,
         supportsImages: (await imageSupportForResolved(dataDir, resolvedModel)).images,
+        unseenNote: await writerSeesImagesNote(dataDir, storyId, images.length),
       })
     : prewriterMessages
   const result = await agent.stream({
@@ -584,4 +585,16 @@ export function createWriterBriefBlocks(
   })
 
   return blocks
+}
+
+/**
+ * When the prewriter can't view the pasted images but the writer can, say so,
+ * so the brief defers visual details to the writer instead of guessing or
+ * declaring the images unknown.
+ */
+async function writerSeesImagesNote(dataDir: string, storyId: string, count: number): Promise<string | undefined> {
+  const writer = await resolveRoleImageSupport(dataDir, storyId, 'generation.writer').catch(() => null)
+  if (!writer?.images) return undefined
+  const them = count === 1 ? 'it' : 'them'
+  return `[The author attached ${count} reference image${count === 1 ? '' : 's'}. You can't view ${them}, but the writer will receive ${them} directly alongside your brief. Don't guess or describe what ${count === 1 ? 'it shows' : 'they show'}; where the direction refers to ${them} (e.g. "this character"), tell the writer to take those details from the attached image${count === 1 ? '' : 's'}.]`
 }
