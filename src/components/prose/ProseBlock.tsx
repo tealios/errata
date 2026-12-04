@@ -190,8 +190,10 @@ export const ProseBlock = memo(function ProseBlock({
     const el = promptTextRef.current
     if (!el) return
     const check = () => setPromptOverflows(el.scrollWidth > el.clientWidth + 1)
-    check()
-    if (typeof ResizeObserver === 'undefined') return
+    // ResizeObserver reports once right after layout, so there's no need to
+    // read geometry synchronously on mount (that forces a layout per passage
+    // as the virtualized list mounts rows during scrolling).
+    if (typeof ResizeObserver === 'undefined') { check(); return }
     const ro = new ResizeObserver(check)
     ro.observe(el)
     return () => ro.disconnect()

@@ -1,6 +1,6 @@
-import { useState, useEffect, useRef, useCallback, useMemo, memo, Fragment as ReactFragment } from 'react'
+import { useState, useEffect, useRef, useCallback, useMemo, memo, forwardRef, useImperativeHandle, Fragment as ReactFragment } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
-import { useVirtualizer } from '@tanstack/react-virtual'
+import { useVirtualizer, type Virtualizer } from '@tanstack/react-virtual'
 import { api, type Fragment, type ProseChainEntry } from '@/lib/api'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { StreamMarkdown } from '@/components/ui/stream-markdown'
@@ -99,9 +99,13 @@ function StreamingSection({
 
   // Auto-follow the bottom while generating. Any user scroll-up disengages it; returning to the
   // bottom re-engages. The pin only ever moves scrollTop toward the bottom, so a decrease is the user.
+  // Only listens while generating: reading scroll geometry on every scroll
+  // event otherwise forces layout for nothing.
   useEffect(() => {
+    if (!isGenerating) return
     const viewport = scrollAreaRef.current?.querySelector('[data-radix-scroll-area-viewport]')
     if (!viewport) return
+    lastTopRef.current = viewport.scrollTop
     const onScroll = () => {
       if (viewport.scrollTop < lastTopRef.current - 2) followRef.current = false
       else if (viewport.scrollHeight - viewport.scrollTop - viewport.clientHeight < 24) followRef.current = true
@@ -109,7 +113,7 @@ function StreamingSection({
     }
     viewport.addEventListener('scroll', onScroll, { passive: true })
     return () => viewport.removeEventListener('scroll', onScroll)
-  }, [scrollAreaRef])
+  }, [scrollAreaRef, isGenerating])
 
   // Re-engage auto-follow at the start of each generation
   useEffect(() => {
@@ -192,6 +196,131 @@ function StreamingSection({
     </>
   )
 }
+
+interface VirtualProseListHandle {
+  scrollToIndex: (index: number) => void
+  measure: () => void
+}
+
+function estimateItemSize(item: Fragment | undefined): number {
+  if (!item) return 200
+  return item.type === 'marker' ? 100 : Math.max(120, Math.min(600, (item.content?.length ?? 0) * 0.3 + 80))
+}
+
+/**
+ * The virtualized chain lives in its own component so scroll-driven renders
+ * (the virtualizer re-renders on every range change) stay inside this subtree
+ * instead of re-rendering the whole story view, outline, and queries.
+ */
+const VirtualProseList = memo(forwardRef<VirtualProseListHandle, {
+  items: Fragment[]
+  getViewport: () => HTMLElement | null
+  coverImage?: string | null
+  renderItem: (fragment: Fragment, idx: number) => React.ReactNode
+  itemKey: (fragment: Fragment) => string
+  onActiveIndex: (index: number) => void
+}>(function VirtualProseList({ items, getViewport, coverImage, renderItem, itemKey, onActiveIndex }, ref) {
+  const listContainerRef = useRef<HTMLDivElement>(null)
+  const [scrollMargin, setScrollMargin] = useState(0)
+
+  // Offset from the viewport top to the list (cover image + padding).
+  useEffect(() => {
+    const viewport = getViewport()
+    const container = listContainerRef.current
+    if (!viewport || !container) return
+    const measure = () => {
+      setScrollMargin(container.getBoundingClientRect().top - viewport.getBoundingClientRect().top + viewport.scrollTop)
+    }
+    measure()
+    const ro = new ResizeObserver(measure)
+    ro.observe(container)
+    return () => ro.disconnect()
+  }, [coverImage, getViewport])
+
+  // Heights survive unmounts: a row scrolled back into view reuses its last
+  // measured size instead of forcing a synchronous layout read on mount.
+  const sizeCacheRef = useRef(new Map<string, number>())
+  const itemsRef = useRef(items)
+  itemsRef.current = items
+  const keyAt = useCallback((index: number) => {
+    const item = itemsRef.current[index]
+    return item ? itemKey(item) : index
+  }, [itemKey])
+
+  const virtualizer = useVirtualizer({
+    count: items.length,
+    getScrollElement: getViewport,
+    getItemKey: keyAt,
+    estimateSize: (i) => sizeCacheRef.current.get(String(keyAt(i))) ?? estimateItemSize(itemsRef.current[i]),
+    measureElement: (element, entry, instance: Virtualizer<HTMLElement, Element>) => {
+      const key = element.getAttribute('data-key') ?? ''
+      const box = entry?.borderBoxSize?.[0]
+      if (box) {
+        const size = Math.round(box.blockSize)
+        sizeCacheRef.current.set(key, size)
+        return size
+      }
+      const cached = sizeCacheRef.current.get(key)
+      if (cached != null) return cached
+      const size = (element as HTMLElement).offsetHeight
+      sizeCacheRef.current.set(key, size)
+      void instance
+      return size
+    },
+    overscan: 4,
+    scrollMargin,
+    // flushSync on every scroll event forces a synchronous React render inside
+    // the scroll handler; a normal batched update keeps frames smooth.
+    useFlushSync: false,
+    onChange: (instance) => {
+      const visible = instance.getVirtualItems()
+      if (!visible.length) return
+      const viewport = instance.scrollElement
+      if (!viewport) return
+      const center = viewport.scrollTop + viewport.clientHeight / 2
+      for (const item of visible) {
+        if (item.start <= center && item.end >= center) {
+          onActiveIndex(item.index)
+          return
+        }
+      }
+      onActiveIndex(visible[visible.length - 1].index)
+    },
+  })
+
+  useImperativeHandle(ref, () => ({
+    scrollToIndex: (index) => virtualizer.scrollToIndex(index, { align: 'start' }),
+    measure: () => virtualizer.measure(),
+  }), [virtualizer])
+
+  return (
+    <div ref={listContainerRef} style={{ height: virtualizer.getTotalSize(), width: '100%', position: 'relative' }}>
+      {virtualizer.getVirtualItems().map((virtualItem) => {
+        const fragment = items[virtualItem.index]
+        if (!fragment) return null
+        return (
+          <div
+            key={virtualItem.key}
+            data-key={String(virtualItem.key)}
+            data-index={virtualItem.index}
+            data-prose-index={virtualItem.index}
+            ref={virtualizer.measureElement}
+            style={{
+              position: 'absolute',
+              top: 0,
+              left: 0,
+              width: '100%',
+              transform: `translateY(${virtualItem.start - scrollMargin}px)`,
+              contain: 'layout style',
+            }}
+          >
+            {renderItem(fragment, virtualItem.index)}
+          </div>
+        )
+      })}
+    </div>
+  )
+}))
 
 export function ProseChainView({
   storyId,
@@ -377,52 +506,18 @@ export function ProseChainView({
   }, [])
   const getViewport = useCallback(() => viewportRef.current, [])
 
-  // Measure offset from viewport top to the list container (accounts for cover image + padding)
-  const listContainerRef = useRef<HTMLDivElement>(null)
-  const [scrollMargin, setScrollMargin] = useState(0)
-
-  useEffect(() => {
-    const viewport = getViewport()
-    const container = listContainerRef.current
-    if (!viewport || !container) return
-    const measure = () => {
-      setScrollMargin(container.getBoundingClientRect().top - viewport.getBoundingClientRect().top + viewport.scrollTop)
-    }
-    measure()
-    const ro = new ResizeObserver(measure)
-    ro.observe(container)
-    return () => ro.disconnect()
-  }, [coverImage, getViewport])
-
   // Whether to use virtualization (skip for short lists)
   const useVirtual = orderedItems.length > 10
+  const virtualListRef = useRef<VirtualProseListHandle>(null)
+  const listContainerRef = useRef<HTMLDivElement>(null)
 
-  const virtualizer = useVirtualizer({
-    count: orderedItems.length,
-    getScrollElement: getViewport,
-    estimateSize: (i) => {
-      const item = orderedItems[i]
-      if (!item) return 200
-      return item.type === 'marker' ? 100 : Math.max(120, Math.min(600, (item.content?.length ?? 0) * 0.3 + 80))
-    },
-    overscan: 3,
-    scrollMargin,
-    enabled: useVirtual,
-    onChange: (instance) => {
-      const items = instance.getVirtualItems()
-      if (!items.length) return
-      const viewport = instance.scrollElement
-      if (!viewport) return
-      const center = viewport.scrollTop + viewport.clientHeight / 2
-      for (const item of items) {
-        if (item.start <= center && item.end >= center) {
-          setActiveIndex(item.index)
-          return
-        }
-      }
-      setActiveIndex(items[items.length - 1].index)
-    },
-  })
+  // Only commit real changes: the virtualizer reports on every scroll frame.
+  const activeIndexRef = useRef(0)
+  const reportActiveIndex = useCallback((index: number) => {
+    if (activeIndexRef.current === index) return
+    activeIndexRef.current = index
+    setActiveIndex(index)
+  }, [])
 
   // Persist scroll position to sessionStorage
   const SCROLL_POS_KEY = `errata:scroll-pos:${storyId}`
@@ -433,11 +528,13 @@ export function ProseChainView({
     const viewport = getViewport()
     if (!viewport) return
 
+    // One pending save at a time instead of a clear+set pair per scroll event.
     const handleScroll = () => {
-      if (saveTimerRef.current) clearTimeout(saveTimerRef.current)
+      if (saveTimerRef.current) return
       saveTimerRef.current = setTimeout(() => {
-        sessionStorage.setItem(SCROLL_POS_KEY, String(viewport.scrollTop))
-      }, 150)
+        saveTimerRef.current = null
+        try { sessionStorage.setItem(SCROLL_POS_KEY, String(viewport.scrollTop)) } catch { /* storage unavailable */ }
+      }, 200)
     }
 
     viewport.addEventListener('scroll', handleScroll, { passive: true })
@@ -459,12 +556,12 @@ export function ProseChainView({
       if (!isNaN(pos)) {
         requestAnimationFrame(() => {
           viewport.scrollTop = pos
-          if (useVirtual) virtualizer.measure()
+          if (useVirtual) virtualListRef.current?.measure()
         })
       }
     }
     restoredRef.current = true
-  }, [orderedItems, SCROLL_POS_KEY, getViewport, useVirtual, virtualizer])
+  }, [orderedItems, SCROLL_POS_KEY, getViewport, useVirtual])
 
   // Track active index for non-virtualized mode (IntersectionObserver)
   useEffect(() => {
@@ -477,7 +574,7 @@ export function ProseChainView({
         for (const entry of entries) {
           if (entry.isIntersecting) {
             const idx = Number((entry.target as HTMLElement).dataset.proseIndex)
-            if (!isNaN(idx)) setActiveIndex(idx)
+            if (!isNaN(idx)) reportActiveIndex(idx)
           }
         }
       },
@@ -487,18 +584,18 @@ export function ProseChainView({
     const blocks = viewport.querySelectorAll('[data-prose-index]')
     blocks.forEach((el) => observer.observe(el))
     return () => observer.disconnect()
-  }, [orderedItems, useVirtual, getViewport])
+  }, [orderedItems, useVirtual, getViewport, reportActiveIndex])
 
   const scrollToIndex = useCallback((index: number) => {
     if (useVirtual) {
-      virtualizer.scrollToIndex(index, { align: 'start' })
+      virtualListRef.current?.scrollToIndex(index)
     } else {
       const viewport = getViewport()
       if (!viewport) return
       const el = viewport.querySelector(`[data-prose-index="${index}"]`) as HTMLElement | null
       el?.scrollIntoView({ behavior: 'instant', block: 'start' })
     }
-  }, [useVirtual, virtualizer, getViewport])
+  }, [useVirtual, getViewport])
 
   const branchFromMutation = useMutation({
     mutationFn: async (sectionIndex: number) => {
@@ -533,6 +630,63 @@ export function ProseChainView({
     })
   }, [storyId, onSelectFragment])
 
+  // One renderer for both list modes. Stable across scroll frames, so the
+  // virtual list only re-renders rows when the story data actually changes.
+  const renderItem = useCallback((fragment: Fragment, idx: number) => {
+    const sectionIdx = sectionIndexMap.get(fragment.id) ?? -1
+    const isMarker = fragment.type === 'marker'
+    const nextIsMarker = orderedItems[idx + 1]?.type === 'marker'
+    return (
+      <>
+        {idx === 0 && !isMarker && <InsertChapterDivider storyId={storyId} position={0} />}
+        {isMarker ? (
+          <ChapterMarker
+            storyId={storyId}
+            fragment={fragment}
+            displayIndex={idx}
+            sectionIndex={sectionIdx}
+            onSelect={onSelectFragment}
+            onDelete={handleDeleteSection}
+          />
+        ) : (
+          <ProseBlock
+            storyId={storyId}
+            fragment={fragment}
+            displayIndex={idx}
+            sectionIndex={sectionIdx}
+            chainEntry={chainEntryMap.get(fragment.id) ?? null}
+            isLast={idx === orderedItems.length - 1}
+            isFirst={idx === 0}
+            onSelect={onSelectFragment}
+            onEdit={onEditProse}
+            onDebugLog={onDebugLog}
+            onBranchFrom={handleBranchFrom}
+            onAskLibrarian={onAskLibrarian}
+            onAnalyze={handleAnalyze}
+            hasAnalysis={analyzedFragments.has(fragment.id)}
+            quickSwitch={quickSwitch}
+            mentionsEnabled={mentionsEnabled}
+            mentionColors={mentionColors}
+            onClickMention={handleMentionClick}
+            mediaById={mediaById}
+          />
+        )}
+        {!isMarker && !nextIsMarker && (
+          <InsertChapterDivider storyId={storyId} position={idx + 1} />
+        )}
+      </>
+    )
+  }, [
+    sectionIndexMap, orderedItems, storyId, onSelectFragment, handleDeleteSection, chainEntryMap,
+    onEditProse, onDebugLog, handleBranchFrom, onAskLibrarian, handleAnalyze, analyzedFragments,
+    quickSwitch, mentionsEnabled, mentionColors, handleMentionClick, mediaById,
+  ])
+
+  const itemKey = useCallback((fragment: Fragment) => {
+    const sectionIdx = sectionIndexMap.get(fragment.id) ?? -1
+    return sectionIdx >= 0 ? `section-${sectionIdx}` : fragment.id
+  }, [sectionIndexMap])
+
   return (
     <div className="flex flex-1 min-h-0 relative" data-component-id="prose-chain-root">
       <ScrollArea ref={scrollAreaRef} className="flex-1 min-h-0 min-w-0" data-component-id="prose-chain-scroll">
@@ -552,118 +706,23 @@ export function ProseChainView({
         <div className="mx-auto w-full pt-16 pb-6 px-4 sm:pb-12 sm:px-8 md:pt-12" style={{ maxWidth: PROSE_WIDTH_VALUES[proseWidth] }}>
           {orderedItems.length > 0 ? (
             useVirtual ? (
-              /* Virtualized rendering for long stories */
-              <div ref={listContainerRef} style={{ height: virtualizer.getTotalSize(), width: '100%', position: 'relative' }}>
-                {virtualizer.getVirtualItems().map((virtualItem) => {
-                  const fragment = orderedItems[virtualItem.index]
-                  const idx = virtualItem.index
-                  const sectionIdx = sectionIndexMap.get(fragment.id) ?? -1
-                  const stableKey = sectionIdx >= 0 ? `section-${sectionIdx}` : fragment.id
-                  const isMarker = fragment.type === 'marker'
-                  const nextIsMarker = orderedItems[idx + 1]?.type === 'marker'
-                  return (
-                    <div
-                      key={stableKey}
-                      data-index={virtualItem.index}
-                      data-prose-index={idx}
-                      ref={virtualizer.measureElement}
-                      style={{
-                        position: 'absolute',
-                        top: 0,
-                        left: 0,
-                        width: '100%',
-                        transform: `translateY(${virtualItem.start - virtualizer.options.scrollMargin}px)`,
-                      }}
-                    >
-                      {idx === 0 && !isMarker && <InsertChapterDivider storyId={storyId} position={0} />}
-                      {isMarker ? (
-                        <ChapterMarker
-                          storyId={storyId}
-                          fragment={fragment}
-                          displayIndex={idx}
-                          sectionIndex={sectionIdx}
-                          onSelect={onSelectFragment}
-                          onDelete={handleDeleteSection}
-                        />
-                      ) : (
-                        <ProseBlock
-                          storyId={storyId}
-                          fragment={fragment}
-                          displayIndex={idx}
-                          sectionIndex={sectionIdx}
-                          chainEntry={chainEntryMap.get(fragment.id) ?? null}
-                          isLast={idx === orderedItems.length - 1}
-                          isFirst={idx === 0}
-                          onSelect={onSelectFragment}
-                          onEdit={onEditProse}
-                          onDebugLog={onDebugLog}
-                          onBranchFrom={handleBranchFrom}
-                          onAskLibrarian={onAskLibrarian}
-                          onAnalyze={handleAnalyze}
-                          hasAnalysis={analyzedFragments.has(fragment.id)}
-                          quickSwitch={quickSwitch}
-                          mentionsEnabled={mentionsEnabled}
-                          mentionColors={mentionColors}
-                          onClickMention={handleMentionClick}
-                          mediaById={mediaById}
-                        />
-                      )}
-                      {!isMarker && !nextIsMarker && (
-                        <InsertChapterDivider storyId={storyId} position={idx + 1} />
-                      )}
-                    </div>
-                  )
-                })}
-              </div>
+              <VirtualProseList
+                ref={virtualListRef}
+                items={orderedItems}
+                getViewport={getViewport}
+                coverImage={coverImage}
+                renderItem={renderItem}
+                itemKey={itemKey}
+                onActiveIndex={reportActiveIndex}
+              />
             ) : (
               /* Non-virtualized rendering for short stories (<=10 items) */
               <div ref={listContainerRef}>
-                {orderedItems.map((fragment, idx) => {
-                  const sectionIdx = sectionIndexMap.get(fragment.id) ?? -1
-                  const stableKey = sectionIdx >= 0 ? `section-${sectionIdx}` : fragment.id
-                  const isMarker = fragment.type === 'marker'
-                  const nextIsMarker = orderedItems[idx + 1]?.type === 'marker'
-                  return (
-                    <ReactFragment key={stableKey}>
-                      {idx === 0 && !isMarker && <InsertChapterDivider storyId={storyId} position={0} />}
-                      {isMarker ? (
-                        <ChapterMarker
-                          storyId={storyId}
-                          fragment={fragment}
-                          displayIndex={idx}
-                          sectionIndex={sectionIdx}
-                          onSelect={onSelectFragment}
-                          onDelete={handleDeleteSection}
-                        />
-                      ) : (
-                        <ProseBlock
-                          storyId={storyId}
-                          fragment={fragment}
-                          displayIndex={idx}
-                          sectionIndex={sectionIdx}
-                          chainEntry={chainEntryMap.get(fragment.id) ?? null}
-                          isLast={idx === orderedItems.length - 1}
-                          isFirst={idx === 0}
-                          onSelect={onSelectFragment}
-                          onEdit={onEditProse}
-                          onDebugLog={onDebugLog}
-                          onBranchFrom={handleBranchFrom}
-                          onAskLibrarian={onAskLibrarian}
-                          onAnalyze={handleAnalyze}
-                          hasAnalysis={analyzedFragments.has(fragment.id)}
-                          quickSwitch={quickSwitch}
-                          mentionsEnabled={mentionsEnabled}
-                          mentionColors={mentionColors}
-                          onClickMention={handleMentionClick}
-                          mediaById={mediaById}
-                        />
-                      )}
-                      {!isMarker && !nextIsMarker && (
-                        <InsertChapterDivider storyId={storyId} position={idx + 1} />
-                      )}
-                    </ReactFragment>
-                  )
-                })}
+                {orderedItems.map((fragment, idx) => (
+                  <ReactFragment key={itemKey(fragment)}>
+                    {renderItem(fragment, idx)}
+                  </ReactFragment>
+                ))}
               </div>
             )
           ) : (

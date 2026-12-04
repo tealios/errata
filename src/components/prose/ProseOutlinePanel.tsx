@@ -111,14 +111,15 @@ export function ProseOutlinePanel({
     },
   })
 
-  // Scroll the active item into view when panel opens or active changes
+  // Keep the active item visible in the outline. The active index changes on
+  // nearly every frame while the story scrolls, so wait for it to settle, and
+  // scroll only the outline's own container (scrollIntoView forces a layout of
+  // the whole page and can nudge the story viewport too).
   useEffect(() => {
-    if (open && activeRef.current) {
-      activeRef.current.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
-    }
-    if (!open && collapsedActiveRef.current) {
-      collapsedActiveRef.current.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
-    }
+    const el = open ? activeRef.current : collapsedActiveRef.current
+    if (!el) return
+    const timer = setTimeout(() => revealInScrollParent(el), 140)
+    return () => clearTimeout(timer)
   }, [open, activeIndex])
 
   // Extract a short preview from fragment content
@@ -395,4 +396,22 @@ export function ProseOutlinePanel({
       </div>
     </>
   )
+}
+
+function revealInScrollParent(el: HTMLElement) {
+  let container = el.parentElement
+  while (container) {
+    const { overflowY } = getComputedStyle(container)
+    if ((overflowY === 'auto' || overflowY === 'scroll') && container.scrollHeight > container.clientHeight) break
+    container = container.parentElement
+  }
+  if (!container) return
+  const item = el.getBoundingClientRect()
+  const box = container.getBoundingClientRect()
+  const pad = 8
+  if (item.top < box.top + pad) {
+    container.scrollBy({ top: item.top - box.top - pad, behavior: 'smooth' })
+  } else if (item.bottom > box.bottom - pad) {
+    container.scrollBy({ top: item.bottom - box.bottom + pad, behavior: 'smooth' })
+  }
 }
