@@ -1,3 +1,4 @@
+import { fetchOpenRouterCatalog } from '../config/openrouter-catalog'
 import { Elysia, t } from 'elysia'
 import {
   getGlobalConfigSafe,
@@ -154,6 +155,16 @@ export function configRoutes(dataDir: string) {
     })
 
     // Fetch models with arbitrary credentials (for unsaved providers, avoids CORS)
+    // OpenRouter's public model catalogue, for model ID autocomplete
+    .get('/config/openrouter/models', async ({ set }) => {
+      try {
+        return { models: await fetchOpenRouterCatalog() }
+      } catch (err) {
+        set.status = 502
+        return { models: [], error: err instanceof Error ? err.message : 'Could not load OpenRouter models' }
+      }
+    }, { detail: { summary: 'List OpenRouter catalogue models (public, cached)' } })
+
     .post('/config/test-models', async ({ body }) => {
       try {
         return await fetchProviderModels(body)

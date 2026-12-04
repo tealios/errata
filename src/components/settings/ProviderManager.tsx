@@ -6,6 +6,7 @@ import { ScrollArea } from '@/components/ui/scroll-area'
 import { Plus, Trash2, Star, Pencil, RefreshCw, Loader2, X, ArrowLeft, Minus, Zap, Copy, KeyRound } from 'lucide-react'
 import { EmptyHint, Hint } from '@/components/ui/prose-text'
 import { SegmentedControl } from './primitives'
+import { OpenRouterModelInput, isOpenRouterTarget } from './OpenRouterModelInput'
 
 const PRESETS = {
   deepseek: { name: 'DeepSeek', baseURL: 'https://api.deepseek.com', defaultModel: 'deepseek-v4-flash', models: ['deepseek-v4-flash', 'deepseek-v4-pro'] },
@@ -452,42 +453,50 @@ export function ProviderPanel({ onClose }: { onClose: () => void }) {
             {/* Default Model with fetch */}
             <div>
               <label className={labelClass}>Default Model</label>
-              <div className="flex gap-2">
-                {fetchedModels.length > 0 && !useCustomModel ? (
-                  <select
-                    value={form.defaultModel}
-                    onChange={(e) => setForm({ ...form, defaultModel: e.target.value })}
-                    className={inputClass + ' flex-1'}
+              {isOpenRouterTarget(form.preset, form.baseURL) ? (
+                <OpenRouterModelInput
+                  value={form.defaultModel}
+                  onChange={(id) => setForm({ ...form, defaultModel: id })}
+                  inputClassName={inputClass}
+                />
+              ) : (
+                <div className="flex gap-2">
+                  {fetchedModels.length > 0 && !useCustomModel ? (
+                    <select
+                      value={form.defaultModel}
+                      onChange={(e) => setForm({ ...form, defaultModel: e.target.value })}
+                      className={inputClass + ' flex-1'}
+                    >
+                      {!fetchedModels.some(m => m.id === form.defaultModel) && form.defaultModel && (
+                        <option value={form.defaultModel}>{form.defaultModel} (current)</option>
+                      )}
+                      {fetchedModels.map((m) => (
+                        <option key={m.id} value={m.id}>
+                          {m.id}{m.isFree ? ' (free)' : m.owned_by ? ` (${m.owned_by})` : ''}
+                        </option>
+                      ))}
+                    </select>
+                  ) : (
+                    <input
+                      value={form.defaultModel}
+                      onChange={(e) => setForm({ ...form, defaultModel: e.target.value })}
+                      className={inputClass + ' flex-1'}
+                      placeholder="e.g. deepseek-v4-flash"
+                    />
+                  )}
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    className="h-9 text-xs gap-1.5 shrink-0"
+                    onClick={handleFetchModels}
+                    disabled={fetchingModels}
                   >
-                    {!fetchedModels.some(m => m.id === form.defaultModel) && form.defaultModel && (
-                      <option value={form.defaultModel}>{form.defaultModel} (current)</option>
-                    )}
-                    {fetchedModels.map((m) => (
-                      <option key={m.id} value={m.id}>
-                        {m.id}{m.isFree ? ' (free)' : m.owned_by ? ` (${m.owned_by})` : ''}
-                      </option>
-                    ))}
-                  </select>
-                ) : (
-                  <input
-                    value={form.defaultModel}
-                    onChange={(e) => setForm({ ...form, defaultModel: e.target.value })}
-                    className={inputClass + ' flex-1'}
-                    placeholder="e.g. deepseek-v4-flash"
-                  />
-                )}
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  className="h-9 text-xs gap-1.5 shrink-0"
-                  onClick={handleFetchModels}
-                  disabled={fetchingModels}
-                >
-                  {fetchingModels ? <Loader2 className="size-3 animate-spin" /> : <RefreshCw className="size-3" />}
-                  Fetch Models
-                </Button>
-              </div>
+                    {fetchingModels ? <Loader2 className="size-3 animate-spin" /> : <RefreshCw className="size-3" />}
+                    Fetch Models
+                  </Button>
+                </div>
+              )}
               {(() => {
                 const suggested = (PRESETS[form.preset as keyof typeof PRESETS] as { models?: readonly string[] } | undefined)?.models ?? []
                 return suggested.length > 0 ? (
@@ -506,7 +515,7 @@ export function ProviderPanel({ onClose }: { onClose: () => void }) {
                   </div>
                 ) : null
               })()}
-              {fetchedModels.length > 0 && (
+              {fetchedModels.length > 0 && !isOpenRouterTarget(form.preset, form.baseURL) && (
                 <button
                   type="button"
                   className="text-[0.6875rem] text-muted-foreground hover:text-muted-foreground mt-1 underline"
@@ -518,7 +527,7 @@ export function ProviderPanel({ onClose }: { onClose: () => void }) {
               {fetchError && (
                 <p className="text-xs text-destructive mt-1">{fetchError}</p>
               )}
-              {fetchedModels.length > 0 && !fetchError && (
+              {fetchedModels.length > 0 && !fetchError && !isOpenRouterTarget(form.preset, form.baseURL) && (
                 <p className="text-[0.6875rem] text-muted-foreground mt-1">{fetchedModels.length} models available</p>
               )}
             </div>

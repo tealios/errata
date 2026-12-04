@@ -20,6 +20,7 @@ import {
 import { Hint, Caption } from '@/components/ui/prose-text'
 import { Wizard } from '@/components/ui/wizard'
 import { ErrataMark } from '@/components/ErrataLogo'
+import { OpenRouterModelInput } from '@/components/settings/OpenRouterModelInput'
 
 // ── Guilloche background ─────────────────────────────
 
@@ -795,7 +796,7 @@ function ProviderSetupStep({
       </div>
 
       <div
-        className="space-y-4 animate-onboarding-fade-up"
+        className="relative z-10 space-y-4 animate-onboarding-fade-up"
         style={{ animationDelay: '100ms' }}
       >
         {/* Name (only for custom) */}
@@ -838,47 +839,51 @@ function ProviderSetupStep({
         {/* Default Model */}
         <div>
           <label className={labelClass}>Default Model</label>
-          <div className="flex gap-2">
-            {fetchedModels.length > 0 && !useCustomModel ? (
-              <select
-                value={defaultModel}
-                onChange={(e) => setDefaultModel(e.target.value)}
-                className={inputClass + ' flex-1'}
-              >
-                {!fetchedModels.some((m) => m.id === defaultModel) && defaultModel && (
-                  <option value={defaultModel}>{defaultModel} (current)</option>
-                )}
-                {fetchedModels.map((m) => (
-                  <option key={m.id} value={m.id}>
-                    {m.id}
-                    {m.owned_by ? ` (${m.owned_by})` : ''}
-                  </option>
-                ))}
-              </select>
-            ) : (
-              <input
-                value={defaultModel}
-                onChange={(e) => setDefaultModel(e.target.value)}
-                className={inputClass + ' flex-1'}
-                placeholder="e.g. deepseek-v4-flash"
-              />
-            )}
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              className="h-9 text-xs gap-1.5 shrink-0"
-              onClick={handleFetchModels}
-              disabled={fetchingModels || !baseURL || !apiKey}
-            >
-              {fetchingModels ? (
-                <Loader2 className="size-3 animate-spin" />
+          {preset === 'openrouter' ? (
+            <OpenRouterModelInput value={defaultModel} onChange={setDefaultModel} inputClassName={inputClass} />
+          ) : (
+            <div className="flex gap-2">
+              {fetchedModels.length > 0 && !useCustomModel ? (
+                <select
+                  value={defaultModel}
+                  onChange={(e) => setDefaultModel(e.target.value)}
+                  className={inputClass + ' flex-1'}
+                >
+                  {!fetchedModels.some((m) => m.id === defaultModel) && defaultModel && (
+                    <option value={defaultModel}>{defaultModel} (current)</option>
+                  )}
+                  {fetchedModels.map((m) => (
+                    <option key={m.id} value={m.id}>
+                      {m.id}
+                      {m.owned_by ? ` (${m.owned_by})` : ''}
+                    </option>
+                  ))}
+                </select>
               ) : (
-                <RefreshCw className="size-3" />
+                <input
+                  value={defaultModel}
+                  onChange={(e) => setDefaultModel(e.target.value)}
+                  className={inputClass + ' flex-1'}
+                  placeholder="e.g. deepseek-v4-flash"
+                />
               )}
-              Fetch
-            </Button>
-          </div>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                className="h-9 text-xs gap-1.5 shrink-0"
+                onClick={handleFetchModels}
+                disabled={fetchingModels || !baseURL || !apiKey}
+              >
+                {fetchingModels ? (
+                  <Loader2 className="size-3 animate-spin" />
+                ) : (
+                  <RefreshCw className="size-3" />
+                )}
+                Fetch
+              </Button>
+            </div>
+          )}
           {(() => {
             const suggested = (card as { models?: readonly string[] }).models ?? []
             return suggested.length > 0 ? (
@@ -897,7 +902,7 @@ function ProviderSetupStep({
               </div>
             ) : null
           })()}
-          {fetchedModels.length > 0 && (
+          {fetchedModels.length > 0 && preset !== 'openrouter' && (
             <button
               type="button"
               className="text-[0.6875rem] text-muted-foreground hover:text-muted-foreground mt-1 underline"
@@ -907,7 +912,7 @@ function ProviderSetupStep({
             </button>
           )}
           {fetchError && <p className="text-xs text-destructive mt-1">{fetchError}</p>}
-          {fetchedModels.length > 0 && !fetchError && (
+          {fetchedModels.length > 0 && !fetchError && preset !== 'openrouter' && (
             <p className="text-[0.6875rem] text-muted-foreground mt-1">
               {fetchedModels.length} models available
             </p>

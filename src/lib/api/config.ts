@@ -1,6 +1,20 @@
 import { apiFetch } from './client'
 import type { GlobalConfigSafe } from './types'
 
+export interface OpenRouterCatalogModel {
+  id: string
+  name: string
+  contextLength?: number
+  isFree: boolean
+  supportsImages: boolean
+  supportsTools: boolean
+  /** USD per million prompt tokens. */
+  promptPrice?: number
+  /** USD per million completion tokens. */
+  completionPrice?: number
+  created?: number
+}
+
 export const config = {
   getProviders: () =>
     apiFetch<GlobalConfigSafe>('/config/providers'),
@@ -19,6 +33,9 @@ export const config = {
     }),
   listModels: (providerId: string) =>
     apiFetch<{ models: Array<{ id: string; owned_by?: string; isFree?: boolean; supportsImages?: boolean }>; error?: string }>(`/config/providers/${providerId}/models`),
+  /** OpenRouter's public model catalogue (cached server-side). */
+  openRouterCatalog: () =>
+    apiFetch<{ models: OpenRouterCatalogModel[]; error?: string }>('/config/openrouter/models'),
   testModels: (data: { baseURL: string; apiKey: string; preset?: string; customHeaders?: Record<string, string> }) =>
     apiFetch<{ models: Array<{ id: string; owned_by?: string; isFree?: boolean }>; error?: string }>('/config/test-models', { method: 'POST', body: JSON.stringify(data) }),
   testConnection: (data: { providerId?: string; baseURL?: string; apiKey?: string; model: string; preset?: string; customHeaders?: Record<string, string> }) =>
