@@ -3,6 +3,43 @@
 All notable changes to Errata are documented here. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); versions are git tags.
 
+## [1.13.0] — 2026-12-04
+
+### Added
+- **Image input for vision models.** Paste, drop, or attach reference images in
+  the generation input (freeform), librarian chat, and character chat. Images
+  are stored with the story and replayed on later turns. Errata detects which
+  models read images from provider metadata (OpenRouter, Gemini, Kimi) and a
+  name heuristic, with a per-model override in provider settings. Text-only
+  models are told an image was attached instead of receiving it.
+- **Separate Prewriter and Writer models.** In prewriter mode, the LLM settings
+  split Generation into its own Prewriter and Writer rows.
+- **Android app.** A Capacitor shell runs Errata's server on-device, with the
+  petal launcher icon and splash, and read-aloud through native TextToSpeech.
+- Export and import every agent config at once, as a file or between stories,
+  from the Configure panel.
+- Expandable prompt header with multi-line editing.
+- Read aloud plays the current selection when there is one.
+- A fix-grammar default writing transform.
+- Right-click context menu with cut, copy, and paste in the desktop app.
+
+### Changed
+- AI SDK bumped to the latest v6-compatible releases.
+- On touch screens the passage action toolbar docks to the bottom, with touch
+  polish for the chat header, editor labels, and Enter key.
+
+### Fixed
+- A text-only prewriter is told the writer receives pasted images directly, so
+  briefs no longer declare the images unknown.
+- Support for newer Gemini generations (3.8 Flash, 4 Argon).
+- Failed tool calls show in chat, tool errors are forwarded through agent event
+  streams, and chat transcripts replay real tool activity.
+- Story setup no longer stops updating at 12 fragments.
+- Agent config exports keep configs that only disable auto-analysis.
+- The server reads plugin files with Node `fs`, so it runs without Bun.
+- Mobile: onboarding overflow, touch selection menu, agent wisp placement, and
+  safe-area insets on edge-to-edge Android.
+
 ## [1.12.0] — 2026-09-14
 
 ### Added
