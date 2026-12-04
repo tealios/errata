@@ -177,7 +177,7 @@ describe('config routes', () => {
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ providerId: config.providers[0].id, model: 'gemini-3.8-flash' }),
     }))
-    expect(await testRes.json()).toEqual({ ok: true, reply: 'Hello from Gemini' })
+    expect(await testRes.json()).toEqual({ ok: true, reply: 'Hello from Gemini', elapsedMs: expect.any(Number) })
 
     expect(fetchMock).toHaveBeenNthCalledWith(1,
       'https://generativelanguage.googleapis.com/v1beta/models',
@@ -194,5 +194,18 @@ describe('config routes', () => {
     // or medium thinking eats the whole output budget and the reply comes back empty.
     const testBody = JSON.parse((fetchMock.mock.calls[1][1] as RequestInit).body as string)
     expect(testBody.generationConfig.thinkingConfig).toEqual({ thinkingLevel: 'low' })
+  })
+
+  it('flags a test reply that came back as reasoning only', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({
+      choices: [{ message: { content: '', reasoning: 'The user greets me. I should...' } }],
+    }), { status: 200, headers: { 'content-type': 'application/json' } })))
+
+    const res = await app.fetch(new Request('http://localhost/api/config/test-connection', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ baseURL: 'https://openrouter.ai/api/v1', apiKey: 'k', model: 'amazon/ergo-1.0' }),
+    }))
+    expect(await res.json()).toEqual({ ok: true, reply: '', elapsedMs: expect.any(Number), thinkingOnly: true })
   })
 })

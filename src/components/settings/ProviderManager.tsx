@@ -1,6 +1,7 @@
 import { useCallback, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { api, type ProviderConfigSafe } from '@/lib/api'
+import { api, type ProviderConfigSafe, type ConnectionTestResult } from '@/lib/api'
+import { ConnectionTestNote } from './ConnectionTestResult'
 import { Button } from '@/components/ui/button'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { Plus, Trash2, Star, RefreshCw, Loader2, X, ArrowLeft, Minus, Zap, Copy, KeyRound } from 'lucide-react'
@@ -92,7 +93,7 @@ export function ProviderPanel({ onClose }: { onClose: () => void }) {
   const [fetchError, setFetchError] = useState<string | null>(null)
   const [useCustomModel, setUseCustomModel] = useState(false)
   const [testing, setTesting] = useState(false)
-  const [testResult, setTestResult] = useState<{ ok: boolean; reply?: string; error?: string } | null>(null)
+  const [testResult, setTestResult] = useState<ConnectionTestResult | null>(null)
   const [oauthStatus, setOauthStatus] = useState<{ type: 'success' | 'error'; message: string } | null>(null)
   const [oauthStarting, setOauthStarting] = useState(false)
 
@@ -566,7 +567,7 @@ export function ProviderPanel({ onClose }: { onClose: () => void }) {
                 )}
               </div>
               <p className="text-[0.6875rem] text-muted-foreground mt-1">
-                Controls randomness (0 = deterministic, 2 = most creative). Leave empty for model default.
+                0 is most predictable, 2 most varied. Empty uses the model's own default.
               </p>
             </div>
 
@@ -600,15 +601,7 @@ export function ProviderPanel({ onClose }: { onClose: () => void }) {
               </Button>
               <Button variant="outline" onClick={closeForm} data-component-id="provider-form-cancel">Cancel</Button>
             </div>
-            {testResult && (
-              <div className={`text-sm rounded-md p-3 mt-1 ${testResult.ok ? 'bg-emerald-500/10 text-emerald-400' : 'bg-destructive/10 text-destructive'}`}>
-                {testResult.ok ? (
-                  <p><span className="font-medium">Success:</span> {testResult.reply}</p>
-                ) : (
-                  <p><span className="font-medium">Error:</span> {testResult.error}</p>
-                )}
-              </div>
-            )}
+            {testResult && <ConnectionTestNote result={testResult} model={form.defaultModel} />}
           </div>
         </ScrollArea>
       ) : (
@@ -780,11 +773,15 @@ function ImageInputSetting({
     },
   })
 
-  const autoHint = detected === true
-    ? 'The provider reports this model reads images.'
-    : detected === false
-      ? 'The provider reports this model is text-only.'
-      : 'Detected from provider metadata or the model name when possible.'
+  const status = mode === 'yes'
+    ? 'reads images (set by you)'
+    : mode === 'no'
+      ? 'text-only (set by you)'
+      : detected === true
+        ? 'reads images, per the provider'
+        : detected === false
+          ? 'text-only, per the provider'
+          : 'guessed from the model name'
 
   return (
     <div>
@@ -802,7 +799,7 @@ function ImageInputSetting({
         />
       </div>
       <p className="text-[0.6875rem] text-muted-foreground mt-1">
-        For <span className="font-mono">{modelId}</span>. {mode === 'auto' ? autoHint : 'Overrides detection.'} Pasted images only reach models that read them.
+        <span className="font-mono">{modelId}</span>: {status}. Text-only models get a note instead of the image.
       </p>
       {others.length > 0 && (
         <ul className="mt-1.5 space-y-0.5">

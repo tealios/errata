@@ -1,6 +1,6 @@
 import { useEffect, useState, useMemo } from 'react'
 import { useMutation } from '@tanstack/react-query'
-import { api } from '@/lib/api'
+import { api, type ConnectionTestResult } from '@/lib/api'
 import { useTheme, useFontPreferences, getActiveFont, FONT_CATALOGUE, loadFullFontCatalogue } from '@/lib/theme'
 import { Button } from '@/components/ui/button'
 import {
@@ -21,6 +21,7 @@ import { Hint, Caption } from '@/components/ui/prose-text'
 import { Wizard } from '@/components/ui/wizard'
 import { ErrataMark } from '@/components/ErrataLogo'
 import { OpenRouterModelInput } from '@/components/settings/OpenRouterModelInput'
+import { ConnectionTestNote } from '@/components/settings/ConnectionTestResult'
 
 // ── Guilloche background ─────────────────────────────
 
@@ -662,11 +663,7 @@ function ProviderSetupStep({
   const [useCustomModel, setUseCustomModel] = useState(preset === 'custom')
 
   const [testing, setTesting] = useState(false)
-  const [testResult, setTestResult] = useState<{
-    ok: boolean
-    reply?: string
-    error?: string
-  } | null>(null)
+  const [testResult, setTestResult] = useState<ConnectionTestResult | null>(null)
 
   const [success, setSuccess] = useState(false)
 
@@ -919,22 +916,7 @@ function ProviderSetupStep({
           )}
         </div>
 
-        {/* Test result */}
-        {testResult && (
-          <div
-            className={`text-sm rounded-md p-3 ${testResult.ok ? 'bg-emerald-500/10 text-emerald-400' : 'bg-destructive/10 text-destructive'}`}
-          >
-            {testResult.ok ? (
-              <p>
-                <span className="font-medium">Success:</span> {testResult.reply}
-              </p>
-            ) : (
-              <p>
-                <span className="font-medium">Error:</span> {testResult.error}
-              </p>
-            )}
-          </div>
-        )}
+        {testResult && <ConnectionTestNote result={testResult} model={defaultModel} />}
 
         {/* Mutation error */}
         {addMutation.isError && (

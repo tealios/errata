@@ -1,6 +1,15 @@
 import { apiFetch } from './client'
 import type { GlobalConfigSafe } from './types'
 
+export interface ConnectionTestResult {
+  ok: boolean
+  reply?: string
+  error?: string
+  elapsedMs?: number
+  /** The model answered with reasoning only, no reply text. */
+  thinkingOnly?: boolean
+}
+
 export interface OpenRouterCatalogModel {
   id: string
   name: string
@@ -39,7 +48,7 @@ export const config = {
   testModels: (data: { baseURL: string; apiKey: string; preset?: string; customHeaders?: Record<string, string> }) =>
     apiFetch<{ models: Array<{ id: string; owned_by?: string; isFree?: boolean }>; error?: string }>('/config/test-models', { method: 'POST', body: JSON.stringify(data) }),
   testConnection: (data: { providerId?: string; baseURL?: string; apiKey?: string; model: string; preset?: string; customHeaders?: Record<string, string> }) =>
-    apiFetch<{ ok: boolean; reply?: string; error?: string }>('/config/test-connection', { method: 'POST', body: JSON.stringify(data) }),
+    apiFetch<ConnectionTestResult>('/config/test-connection', { method: 'POST', body: JSON.stringify(data) }),
   /** Override whether a model accepts images; `null` clears the override. */
   setModelImageSupport: (providerId: string, modelId: string, images: boolean | null) =>
     apiFetch<GlobalConfigSafe>(`/config/providers/${providerId}/model-capabilities`, {

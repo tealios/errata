@@ -204,6 +204,7 @@ export function configRoutes(dataDir: string) {
         return { ok: false, error: 'Base URL, API key, and model are required' }
       }
 
+      const started = Date.now()
       try {
         if (isGeminiProvider({ preset, baseURL })) {
           const base = normalizeGeminiBaseURL(baseURL)
@@ -232,7 +233,7 @@ export function configRoutes(dataDir: string) {
           const reply = json.candidates?.[0]?.content?.parts
             ?.map(part => part.text ?? '')
             .join('') ?? ''
-          return { ok: true, reply }
+          return { ok: true, reply: reply.trim(), elapsedMs: Date.now() - started }
         }
 
         const base = baseURL.replace(/\/+$/, '')
@@ -248,16 +249,22 @@ export function configRoutes(dataDir: string) {
           body: JSON.stringify({
             model: body.model,
             messages: [{ role: 'user', content: 'Hello! (keep your response short)' }],
-            max_tokens: 64,
+            // Reasoning models think before answering; 64 tokens often ran out
+            // before any reply text and the test came back blank.
+            max_tokens: 512,
           }),
         })
         if (!res.ok) {
           const text = await res.text().catch(() => res.statusText)
           return { ok: false, error: `${res.status} ${text}` }
         }
-        const json = await res.json() as { choices?: Array<{ message?: { content?: string } }> }
-        const reply = json.choices?.[0]?.message?.content ?? ''
-        return { ok: true, reply }
+        const json = await res.json() as {
+          choices?: Array<{ message?: { content?: string | null; reasoning?: string | null; reasoning_content?: string | null } }>
+        }
+        const message = json.choices?.[0]?.message
+        const reply = (message?.content ?? '').trim()
+        const reasoned = Boolean((message?.reasoning ?? message?.reasoning_content ?? '').trim())
+        return { ok: true, reply, elapsedMs: Date.now() - started, ...(!reply && reasoned ? { thinkingOnly: true } : {}) }
       } catch (err) {
         return { ok: false, error: err instanceof Error ? err.message : 'Connection failed' }
       }
