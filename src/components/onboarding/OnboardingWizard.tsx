@@ -13,12 +13,13 @@ import {
   Loader2,
   Zap,
   Check,
-  Server,
+  ArrowRight,
   BookOpen,
   GitBranch,
 } from 'lucide-react'
 import { Hint, Caption } from '@/components/ui/prose-text'
 import { Wizard } from '@/components/ui/wizard'
+import { ErrataMark } from '@/components/ErrataLogo'
 
 // ── Guilloche background ─────────────────────────────
 
@@ -109,7 +110,6 @@ const PROVIDER_CARDS = {
     defaultModel: 'deepseek-v4-flash',
     models: ['deepseek-v4-flash', 'deepseek-v4-pro'],
     description: 'Fast and affordable. Great default for fiction writing.',
-    accent: 'blue',
     customHeaders: {},
   },
   openai: {
@@ -117,7 +117,6 @@ const PROVIDER_CARDS = {
     baseURL: 'https://api.openai.com/v1',
     defaultModel: 'gpt-5.2',
     description: 'GPT-5.2 and Codex. The most capable models for professional work.',
-    accent: 'emerald',
     customHeaders: {},
   },
   anthropic: {
@@ -125,7 +124,6 @@ const PROVIDER_CARDS = {
     baseURL: 'https://api.anthropic.com/v1',
     defaultModel: 'claude-opus-4-6',
     description: 'Claude Opus 4.6. Nuanced writing with 1M token context.',
-    accent: 'amber',
     customHeaders: {},
   },
   gemini: {
@@ -134,7 +132,6 @@ const PROVIDER_CARDS = {
     defaultModel: 'gemini-3.8-flash',
     models: ['gemini-3.8-flash', 'gemini-4-argon', 'gemini-3.5-flash', 'gemini-2.5-flash'],
     description: 'Native Gemini models with tool use and long-context reasoning.',
-    accent: 'indigo',
     customHeaders: {},
   },
   kimi: {
@@ -142,7 +139,6 @@ const PROVIDER_CARDS = {
     baseURL: 'https://api.moonshot.ai/v1',
     defaultModel: 'kimi-k2.5',
     description: 'Moonshot K2.5. Powerful open model, great value.',
-    accent: 'cyan',
     customHeaders: {},
   },
   'kimi-code': {
@@ -150,39 +146,28 @@ const PROVIDER_CARDS = {
     baseURL: 'https://api.kimi.com/coding/v1',
     defaultModel: 'kimi-for-coding',
     description: 'Kimi Code CLI. Optimized for coding and agentic tasks.',
-    accent: 'rose',
     customHeaders: { 'User-Agent': 'claude-code/1.0' } as Record<string, string>,
   },
   openrouter: {
     name: 'OpenRouter',
     baseURL: 'https://openrouter.ai/api/v1',
     defaultModel: 'deepseek/deepseek-chat-v3-0324',
-    description: 'Access hundreds of models through one API.',
-    accent: 'purple',
+    description: 'Hundreds of models behind a single key.',
     customHeaders: {},
   },
   custom: {
     name: 'Custom',
     baseURL: '',
     defaultModel: '',
-    description: 'Any OpenAI-compatible endpoint. Full control.',
-    accent: 'neutral',
+    description: 'Any OpenAI-compatible endpoint, local or hosted.',
     customHeaders: {},
   },
 } as const
 
 type PresetKey = keyof typeof PROVIDER_CARDS
 
-const ACCENT_COLORS: Record<string, { border: string; bg: string; text: string }> = {
-  blue: { border: 'border-blue-500/30', bg: 'bg-blue-500/10', text: 'text-blue-400' },
-  emerald: { border: 'border-emerald-500/30', bg: 'bg-emerald-500/10', text: 'text-emerald-400' },
-  amber: { border: 'border-amber-500/30', bg: 'bg-amber-500/10', text: 'text-amber-400' },
-  cyan: { border: 'border-cyan-500/30', bg: 'bg-cyan-500/10', text: 'text-cyan-400' },
-  rose: { border: 'border-rose-500/30', bg: 'bg-rose-500/10', text: 'text-rose-400' },
-  purple: { border: 'border-purple-500/30', bg: 'bg-purple-500/10', text: 'text-purple-400' },
-  indigo: { border: 'border-indigo-500/30', bg: 'bg-indigo-500/10', text: 'text-indigo-400' },
-  neutral: { border: 'border-border/50', bg: 'bg-muted/30', text: 'text-muted-foreground' },
-}
+/** Gateways and bring-your-own endpoints sit apart from the direct providers. */
+const GATEWAY_PRESETS: readonly PresetKey[] = ['openrouter', 'custom']
 
 // ── Shared styles ─────────────────────────────────────
 
@@ -577,62 +562,78 @@ function ProviderSelectStep({
   onSelect: (preset: PresetKey) => void
   onBack: () => void
 }) {
-  const cards = Object.entries(PROVIDER_CARDS) as [PresetKey, (typeof PROVIDER_CARDS)[PresetKey]][]
+  const entries = Object.entries(PROVIDER_CARDS) as [PresetKey, (typeof PROVIDER_CARDS)[PresetKey]][]
+  const direct = entries.filter(([key]) => !GATEWAY_PRESETS.includes(key))
+  const gateways = entries.filter(([key]) => GATEWAY_PRESETS.includes(key))
 
   return (
-    <div className="max-w-2xl mx-auto px-6">
-      <div className="text-center mb-8 animate-onboarding-fade-up">
-        <h2 className="font-display text-3xl italic mb-2">Choose your provider</h2>
-        <Caption size="sm">
-          Pick an LLM provider to power your writing. You can always add more later.
-        </Caption>
+    <div className="mx-auto w-full max-w-xl px-6">
+      <div className="mb-8 text-center animate-onboarding-fade-up">
+        <h2 className="font-display text-4xl italic tracking-tight text-balance">Choose your provider</h2>
+        <p className="mt-3 font-prose text-base text-muted-foreground text-pretty">
+          The model service Errata writes with. You can add others later.
+        </p>
       </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-        {cards.map(([key, card], i) => {
-          const accent = ACCENT_COLORS[card.accent]
-          return (
-            <button
-              key={key}
-              onClick={() => onSelect(key)}
-              className={`relative text-left p-5 rounded-xl border border-border/30 bg-card/30 hover:border-border/60 hover:bg-card/80 hover:shadow-md hover:-translate-y-0.5 transition-all duration-200 cursor-pointer animate-onboarding-fade-up group`}
-              style={{ animationDelay: `${100 + i * 80}ms` }}
-            >
-              {/* Accent strip */}
-              <div className={`absolute top-0 left-4 right-4 h-0.5 rounded-b ${accent.bg}`} />
+      <div className="animate-onboarding-fade-in" style={{ animationDelay: '120ms' }}>
+        <ProviderList items={direct} onSelect={onSelect} className="border-t" />
 
-              <div className="flex items-start gap-3">
-                <div
-                  className={`size-9 rounded-lg ${accent.bg} flex items-center justify-center shrink-0`}
-                >
-                  <Server className={`size-4 ${accent.text}`} />
-                </div>
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center gap-2 mb-1">
-                    <span className="text-sm font-medium">{card.name}</span>
-                    {card.defaultModel && (
-                      <span className="text-[0.625rem] px-1.5 py-0.5 rounded-full bg-muted/50 text-muted-foreground">
-                        {card.defaultModel}
-                      </span>
-                    )}
-                  </div>
-                  <Hint className="leading-relaxed">
-                    {card.description}
-                  </Hint>
-                </div>
-              </div>
-            </button>
-          )
-        })}
+        <div className="flex items-center gap-4 py-4 text-primary/60" aria-hidden="true">
+          <span className="h-px flex-1 bg-border/40" />
+          <ErrataMark size={18} />
+          <span className="h-px flex-1 bg-border/40" />
+        </div>
+
+        <ProviderList items={gateways} onSelect={onSelect} className="border-b" />
       </div>
 
       <div
-        className="flex items-center justify-center mt-8 animate-onboarding-fade-up"
-        style={{ animationDelay: '500ms' }}
+        className="mt-8 flex items-center justify-center animate-onboarding-fade-in"
+        style={{ animationDelay: '240ms' }}
       >
         <Wizard.BackButton tone="link" onBack={onBack} />
       </div>
     </div>
+  )
+}
+
+/** A ruled index of providers: name and line of description, model set in the margin. */
+function ProviderList({
+  items,
+  onSelect,
+  className = '',
+}: {
+  items: [PresetKey, (typeof PROVIDER_CARDS)[PresetKey]][]
+  onSelect: (preset: PresetKey) => void
+  className?: string
+}) {
+  return (
+    <ul className={`divide-y divide-border/40 border-border/40 ${className}`}>
+      {items.map(([key, card]) => (
+        <li key={key}>
+          <button
+            type="button"
+            onClick={() => onSelect(key)}
+            className="group relative -mx-3 grid w-[calc(100%+1.5rem)] grid-cols-[1fr_auto] items-baseline gap-x-6 gap-y-1 rounded-md px-3 py-3 text-left transition-colors duration-150 hover:bg-primary/[0.045] focus-visible:bg-primary/[0.045] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
+            data-component-id={`onboarding-provider-${key}`}
+          >
+            <span className="font-prose text-[1.125rem] leading-tight text-foreground transition-colors duration-150 group-hover:text-primary group-focus-visible:text-primary">
+              {key === 'custom' ? 'Custom endpoint' : card.name}
+            </span>
+            <span className="justify-self-end font-mono text-[0.6875rem] text-muted-foreground max-sm:hidden">
+              {card.defaultModel}
+            </span>
+            <ArrowRight
+              aria-hidden="true"
+              className="absolute -right-4 top-1/2 size-3.5 -translate-y-1/2 -translate-x-1 text-primary opacity-0 transition-[opacity,transform] duration-150 ease-out group-hover:translate-x-0 group-hover:opacity-100 group-focus-visible:translate-x-0 group-focus-visible:opacity-100 max-sm:right-3 max-sm:translate-x-0 max-sm:opacity-50"
+            />
+            <span className="col-span-2 text-[0.8125rem] leading-snug text-muted-foreground max-sm:pr-6">
+              {card.description}
+            </span>
+          </button>
+        </li>
+      ))}
+    </ul>
   )
 }
 
@@ -648,7 +649,6 @@ function ProviderSetupStep({
   onBack: () => void
 }) {
   const card = PROVIDER_CARDS[preset]
-  const accent = ACCENT_COLORS[card.accent]
 
   const [apiKey, setApiKey] = useState('')
   const [baseURL, setBaseURL] = useState<string>(card.baseURL)
@@ -786,14 +786,9 @@ function ProviderSetupStep({
   return (
     <div className="max-w-md mx-auto px-6 w-full">
       <div className="text-center mb-8 animate-onboarding-fade-up">
-        <div className="flex items-center justify-center gap-2 mb-2">
-          <div className={`size-7 rounded-lg ${accent.bg} flex items-center justify-center`}>
-            <Server className={`size-3.5 ${accent.text}`} />
-          </div>
-          <h2 className="font-display text-3xl italic">
-            {preset === 'custom' ? 'Custom Provider' : card.name}
-          </h2>
-        </div>
+        <h2 className="font-display text-3xl italic mb-2">
+          {preset === 'custom' ? 'Custom endpoint' : card.name}
+        </h2>
         <Caption size="sm">
           Enter your credentials to get started.
         </Caption>
