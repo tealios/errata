@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { api, type StoryMeta, type GlobalConfigSafe } from '@/lib/api'
+import { api, type StoryMeta, type GlobalConfigSafe, type ModelRoleInfo } from '@/lib/api'
 import { useTheme, useQuickSwitch, useCharacterMentions, useTimelineBar, useProseWidth, useUiFontSize, UI_FONT_SIZE_LABELS, useProseFontSize, PROSE_FONT_SIZE_LABELS, useFontPreferences, getActiveFont, FONT_CATALOGUE, loadFullFontCatalogue, useCustomCss, useWritingTransforms, useTransformContext, TRANSFORM_CONTEXT_LABELS, type TransformContext, type FontRole, type ProseWidth, type UiFontSize, type ProseFontSize } from '@/lib/theme'
 import { Settings2, ChevronRight, ExternalLink, Eye, EyeOff, Puzzle, RotateCcw, CircleHelp, Code } from 'lucide-react'
 import { useHelp } from '@/hooks/use-help'
@@ -91,6 +91,17 @@ function FontPicker({ role, label, description, activeFont, onSelect }: {
 }
 
 
+const PREWRITER_ROLE: ModelRoleInfo = {
+  key: 'generation.prewriter',
+  label: 'Prewriter',
+  description: 'Plans a writing brief from the full story context',
+}
+const WRITER_ROLE: ModelRoleInfo = {
+  key: 'generation.writer',
+  label: 'Writer',
+  description: 'Writes the prose',
+}
+
 function LLMSection({ story, globalConfig, updateMutation, onManageProviders }: {
   story: StoryMeta
   globalConfig: GlobalConfigSafe | null
@@ -107,6 +118,94 @@ function LLMSection({ story, globalConfig, updateMutation, onManageProviders }: 
   })
 
   const roles = modelRoles ?? []
+  const isPrewriterMode = (settings.generationMode ?? 'standard') === 'prewriter'
+
+  // The writer and prewriter resolve their own overrides before falling back
+  // to Generation. Split them out in prewriter mode; in standard mode only the
+  // writer runs, so show it only if it already carries its own override.
+  const generationSplit: ModelRoleInfo[] = isPrewriterMode
+    ? [PREWRITER_ROLE, WRITER_ROLE]
+    : (overrides[WRITER_ROLE.key]?.providerId || overrides[WRITER_ROLE.key]?.modelId ? [WRITER_ROLE] : [])
+  const visibleRoles = roles.flatMap(role =>
+    role.key === 'generation'
+      ? [isPrewriterMode ? { ...role, description: 'Default for the prewriter and writer' } : role, ...generationSplit]
+      : [role],
+  )
+
+  const renderRow = (role: ModelRoleInfo, nested: boolean) => {
+    const directProviderId = overrides[role.key]?.providerId ?? null
+    const directModelId = overrides[role.key]?.modelId ?? null
+    const effectiveProviderId = resolveProvider(role.key, settings, globalConfig)
+    const isGeneration = role.key === 'generation'
+
+    return (
+      <div key={role.key} className={nested ? 'py-2 pl-6 pr-3' : 'px-3 py-2'} data-component-id={`llm-role-${role.key}`}>
+        <div className="flex items-center justify-between gap-2 mb-1.5">
+          <div className="min-w-0">
+            <p className="text-[0.75rem] font-medium text-foreground/80">{role.label}</p>
+            <p className="text-[0.625rem] text-muted-foreground leading-snug">{role.description}</p>
+          </div>
+        </div>
+        <div className="flex items-center gap-2">
+          <div className="min-w-0 flex-1">
+            <ProviderSelect
+              value={directProviderId}
+              globalConfig={globalConfig}
+              onChange={(id) => {
+                updateMutation.mutate({
+                  modelOverrides: { ...overrides, [role.key]: { providerId: id, modelId: null, temperature: null } },
+                })
+              }}
+              disabled={updateMutation.isPending}
+              inheritLabel={isGeneration ? undefined : getInheritLabel(role.key, roles, settings, globalConfig)}
+            />
+          </div>
+          <div className="min-w-0 flex-1">
+            <ModelSelect
+              providerId={effectiveProviderId}
+              value={directModelId}
+              onChange={(mid) => {
+                const current = overrides[role.key] ?? {}
+                updateMutation.mutate({
+                  modelOverrides: {
+                    ...overrides,
+                    [role.key]: {
+                      ...current,
+                      providerId: mid ? (current.providerId ?? effectiveProviderId) : current.providerId,
+                      modelId: mid,
+                    },
+                  },
+                })
+              }}
+              disabled={updateMutation.isPending}
+              defaultLabel={isGeneration ? 'Default' : 'Inherit'}
+            />
+          </div>
+          <div className="shrink-0 w-16">
+            <input
+              type="number"
+              min={0}
+              max={2}
+              step={0.1}
+              value={overrides[role.key]?.temperature ?? ''}
+              onChange={(e) => {
+                const val = e.target.value
+                const temp = val === '' ? null : parseFloat(val)
+                const current = overrides[role.key] ?? {}
+                updateMutation.mutate({
+                  modelOverrides: { ...overrides, [role.key]: { ...current, temperature: temp } },
+                })
+              }}
+              disabled={updateMutation.isPending}
+              placeholder="Temp"
+              title="Temperature (0–2). Leave empty to use provider default."
+              className="w-full h-[26px] px-1.5 text-[0.6875rem] font-mono text-center bg-background border border-border/40 rounded-md focus:border-foreground/20 focus:outline-none placeholder:text-muted-foreground/50"
+            />
+          </div>
+        </div>
+      </div>
+    )
+  }
 
   return (
     <div>
@@ -122,80 +221,7 @@ function LLMSection({ story, globalConfig, updateMutation, onManageProviders }: 
         </button>
       </div>
       <div className="rounded-lg border border-border/30 divide-y divide-border/20">
-        {roles.map((role) => {
-          const directProviderId = overrides[role.key]?.providerId ?? null
-          const directModelId = overrides[role.key]?.modelId ?? null
-          const effectiveProviderId = resolveProvider(role.key, settings, globalConfig)
-          const isGeneration = role.key === 'generation'
-
-          return (
-            <div key={role.key} className="px-3 py-2">
-              <div className="flex items-center justify-between gap-2 mb-1.5">
-                <div className="min-w-0">
-                  <p className="text-[0.75rem] font-medium text-foreground/80">{role.label}</p>
-                  <p className="text-[0.625rem] text-muted-foreground leading-snug">{role.description}</p>
-                </div>
-              </div>
-              <div className="flex items-center gap-2">
-                <div className="min-w-0 flex-1">
-                  <ProviderSelect
-                    value={directProviderId}
-                    globalConfig={globalConfig}
-                    onChange={(id) => {
-                      updateMutation.mutate({
-                        modelOverrides: { ...overrides, [role.key]: { providerId: id, modelId: null, temperature: null } },
-                      })
-                    }}
-                    disabled={updateMutation.isPending}
-                    inheritLabel={isGeneration ? undefined : getInheritLabel(role.key, roles, settings, globalConfig)}
-                  />
-                </div>
-                <div className="min-w-0 flex-1">
-                  <ModelSelect
-                    providerId={effectiveProviderId}
-                    value={directModelId}
-                    onChange={(mid) => {
-                      const current = overrides[role.key] ?? {}
-                      updateMutation.mutate({
-                        modelOverrides: {
-                          ...overrides,
-                          [role.key]: {
-                            ...current,
-                            providerId: mid ? (current.providerId ?? effectiveProviderId) : current.providerId,
-                            modelId: mid,
-                          },
-                        },
-                      })
-                    }}
-                    disabled={updateMutation.isPending}
-                    defaultLabel={isGeneration ? 'Default' : 'Inherit'}
-                  />
-                </div>
-                <div className="shrink-0 w-16">
-                  <input
-                    type="number"
-                    min={0}
-                    max={2}
-                    step={0.1}
-                    value={overrides[role.key]?.temperature ?? ''}
-                    onChange={(e) => {
-                      const val = e.target.value
-                      const temp = val === '' ? null : parseFloat(val)
-                      const current = overrides[role.key] ?? {}
-                      updateMutation.mutate({
-                        modelOverrides: { ...overrides, [role.key]: { ...current, temperature: temp } },
-                      })
-                    }}
-                    disabled={updateMutation.isPending}
-                    placeholder="Temp"
-                    title="Temperature (0–2). Leave empty to use provider default."
-                    className="w-full h-[26px] px-1.5 text-[0.6875rem] font-mono text-center bg-background border border-border/40 rounded-md focus:border-foreground/20 focus:outline-none placeholder:text-muted-foreground/50"
-                  />
-                </div>
-              </div>
-            </div>
-          )
-        })}
+        {visibleRoles.map(role => renderRow(role, role.key.startsWith('generation.')))}
         <button
           type="button"
           onClick={onManageProviders}
