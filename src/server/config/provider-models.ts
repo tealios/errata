@@ -29,6 +29,9 @@ interface RawModel {
   /** Some OpenAI-compatible hosts (e.g. vLLM forks, LiteLLM) */
   input_modalities?: string[]
   capabilities?: { vision?: boolean } | string[]
+  /** Moonshot / Kimi */
+  supports_image_in?: boolean
+  modalities?: { input?: string[] }
 }
 
 export function isOpenRouterProvider(provider: { preset?: string; baseURL: string }) {
@@ -89,7 +92,8 @@ function isFreeModel(model: RawModel) {
 
 /** Read image support from whatever modality metadata the provider returned. */
 export function readImageSupport(model: RawModel): boolean | undefined {
-  const modalities = model.architecture?.input_modalities ?? model.input_modalities
+  if (typeof model.supports_image_in === 'boolean') return model.supports_image_in
+  const modalities = model.architecture?.input_modalities ?? model.input_modalities ?? model.modalities?.input
   if (Array.isArray(modalities)) return modalities.includes('image')
   if (typeof model.architecture?.modality === 'string') {
     // OpenRouter's older shape: "text+image->text"

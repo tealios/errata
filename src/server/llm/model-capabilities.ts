@@ -44,7 +44,7 @@ const VISION_PATTERNS: RegExp[] = [
   /grok-(2-vision|4)/,
   /llama-4/,
   /mistral-(small-3\.[12]|medium-3)/,
-  /kimi-(vl|k2\.5)/,
+  /kimi-(vl|k2\.[5-9]|for-coding)/,
   /minicpm-v/,
 ]
 

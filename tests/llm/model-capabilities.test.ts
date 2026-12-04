@@ -48,6 +48,11 @@ describe('readImageSupport', () => {
     expect(readImageSupport({ id: 'a', architecture: { modality: 'text+image->text' } })).toBe(true)
     expect(readImageSupport({ id: 'a', architecture: { modality: 'text->text' } })).toBe(false)
   })
+  it('reads Kimi supports_image_in and modalities.input', () => {
+    expect(readImageSupport({ id: 'kimi-for-coding', supports_image_in: true })).toBe(true)
+    expect(readImageSupport({ id: 'a', supports_image_in: false, modalities: { input: ['text', 'image'] } })).toBe(false)
+    expect(readImageSupport({ id: 'a', modalities: { input: ['text', 'image', 'video'] } })).toBe(true)
+  })
   it('is undefined without metadata', () => {
     expect(readImageSupport({ id: 'a' })).toBeUndefined()
   })
