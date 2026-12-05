@@ -27,7 +27,7 @@ Write ONE prompt for an image model that illustrates the given passage. The imag
 - Describe what is visible: who is in frame and what they look like (from the character notes, never invent a contradicting look), pose and action, setting, time of day, light, weather, mood, and camera framing.
 - Refer to people by appearance, not by name. No dialogue, no text, no captions, no lettering in the image.
 - If the author gives direction, it wins over your own choice of moment, framing or mood.
-- If a house style is given, end the prompt with it verbatim.
+- If a house style is given, keep the scene consistent with it but do not restate it; it is added separately.
 - One paragraph, 60–140 words. Output only the prompt — no preamble, no quotes, no headings.`
 
 export interface IllustrationContext {
@@ -37,7 +37,10 @@ export interface IllustrationContext {
   storyName: string
   storyDescription: string
   houseStyle?: string
+  houseStylePlacement?: StylePlacement
 }
+
+export type StylePlacement = 'start' | 'end'
 
 function clip(text: string, max: number): string {
   const t = text.trim()
@@ -103,14 +106,15 @@ export async function loadIllustrationContext(
     storyName: story.name,
     storyDescription: story.description,
     houseStyle: story.settings.imageStyle,
+    houseStylePlacement: story.settings.imageStylePlacement,
   }
 }
 
-/** Append the house style to an author-written prompt unless it's already there. */
-export function withHouseStyle(prompt: string, houseStyle?: string): string {
+/** Put the house style before or after a prompt, unless it's already in there. */
+export function withHouseStyle(prompt: string, houseStyle?: string, placement: StylePlacement = 'end'): string {
   const style = houseStyle?.trim()
   if (!style || prompt.includes(style)) return prompt.trim()
-  return `${prompt.trim()}\n\n${style}`
+  return placement === 'start' ? `${style}\n\n${prompt.trim()}` : `${prompt.trim()}\n\n${style}`
 }
 
 export async function writeIllustrationPrompt(
@@ -135,5 +139,6 @@ export async function writeIllustrationPrompt(
   })
   const prompt = result.text.trim().replace(/^["'“]+|["'”]+$/g, '').trim()
   if (!prompt) throw new Error('The librarian returned an empty image prompt')
-  return withHouseStyle(prompt, ctx.houseStyle)
+  // Bare brief: the route adds the house style where the story wants it.
+  return prompt
 }

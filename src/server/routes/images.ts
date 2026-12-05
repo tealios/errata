@@ -1,7 +1,7 @@
 import { Elysia, t } from 'elysia'
 import { getGlobalConfig, updateImageGenerationConfig } from '../config/storage'
 import type { GlobalConfig, ProviderConfig } from '../config/schema'
-import { getFragment } from '../fragments/storage'
+import { getFragment, getStory } from '../fragments/storage'
 import {
   generateImages,
   getImageModelInfo,
@@ -9,11 +9,17 @@ import {
   listImageModels,
   type ImageModelInfo,
 } from '../images/openrouter'
-import { loadIllustrationContext, withHouseStyle, writeIllustrationPrompt } from '../images/prompt'
+import { withHouseStyle, writeIllustrationPrompt } from '../images/prompt'
 import { attachIllustration } from '../images/attach'
 import { createLogger } from '../logging'
 
 const logger = createLogger('images')
+
+/** The story's house style, placed at the start or end of a brief. */
+async function applyHouseStyle(dataDir: string, storyId: string, prompt: string): Promise<string> {
+  const story = await getStory(dataDir, storyId)
+  return withHouseStyle(prompt, story?.settings.imageStyle, story?.settings.imageStylePlacement)
+}
 
 export interface ImageGenerationStatus {
   available: boolean
@@ -136,28 +142,29 @@ export function imageRoutes(dataDir: string) {
         if (!passage) throw new Error('Passage not found')
 
         let prompt = body.prompt?.trim() ?? ''
-        if (body.mode === 'freeform') {
-          if (!prompt) {
-            set.status = 422
-            return { error: 'Write a prompt first' }
-          }
-        } else if (!prompt) {
-          prompt = await writeIllustrationPrompt(dataDir, params.storyId, body.fragmentId, body.guidance)
-        } else {
-          const ctx = await loadIllustrationContext(dataDir, params.storyId, body.fragmentId)
-          prompt = withHouseStyle(prompt, ctx.houseStyle)
+        if (body.mode === 'freeform' && !prompt) {
+          set.status = 422
+          return { error: 'Write a prompt first' }
         }
+        if (!prompt) {
+          prompt = await writeIllustrationPrompt(dataDir, params.storyId, body.fragmentId, body.guidance)
+        }
+
+        // `prompt` is the brief the author sees and edits; `sentPrompt` is what
+        // the model gets, with the house style at the story's chosen end.
+        const sentPrompt = body.applyStyle === false ? prompt : await applyHouseStyle(dataDir, params.storyId, prompt)
+        const styled = sentPrompt !== prompt
 
         const count = Math.min(MAX_COUNT, Math.max(1, body.count ?? 1))
         requestLogger.info('Generating illustrations', { fragmentId: body.fragmentId, mode: body.mode, count, modelId: setup.modelId })
         const result = await generateImages({
           provider: setup.provider,
           modelId: setup.modelId,
-          prompt,
+          prompt: sentPrompt,
           count,
           aspectRatio: body.aspectRatio,
         })
-        return { prompt, modelId: setup.modelId, ...result }
+        return { prompt, sentPrompt, styled, modelId: setup.modelId, ...result }
       } catch (err) {
         requestLogger.warn('Illustration failed', { error: err instanceof Error ? err.message : String(err) })
         return fail(set, err)
@@ -169,6 +176,7 @@ export function imageRoutes(dataDir: string) {
         mode: Mode,
         guidance: t.Optional(t.String()),
         prompt: t.Optional(t.String()),
+        applyStyle: t.Optional(t.Boolean()),
         count: t.Optional(t.Integer({ minimum: 1, maximum: MAX_COUNT })),
         aspectRatio: t.Optional(t.String()),
       }),
@@ -208,7 +216,8 @@ export function imageRoutes(dataDir: string) {
       try {
         const setup = await requireSetup(dataDir)
         const config = await getGlobalConfig(dataDir)
-        const prompt = await writeIllustrationPrompt(dataDir, params.storyId, body.fragmentId)
+        const brief = await writeIllustrationPrompt(dataDir, params.storyId, body.fragmentId)
+        const prompt = await applyHouseStyle(dataDir, params.storyId, brief)
         const aspectRatio = config.imageGeneration.defaultAspectRatio
         requestLogger.info('Auto-illustrating', { fragmentId: body.fragmentId, modelId: setup.modelId })
         const { images, cost } = await generateImages({

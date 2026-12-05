@@ -92,7 +92,7 @@ describe('image routes', () => {
 
   it('guided: librarian writes the prompt, then the model draws', async () => {
     await configure({ providerId: 'prov-or', modelId: 'img/model' })
-    writePromptMock.mockResolvedValue('A woman lights a brass lamp.\n\nInk wash.')
+    writePromptMock.mockResolvedValue('A woman lights a brass lamp.')
     generateImagesMock.mockResolvedValue({ images: [{ dataUrl: PNG, mediaType: 'image/png' }, { dataUrl: PNG, mediaType: 'image/png' }] })
 
     const res = await call(`/stories/${storyId}/images/generate`, {
@@ -102,7 +102,9 @@ describe('image routes', () => {
     expect(res.status).toBe(200)
     const data = await res.json()
     expect(data.images).toHaveLength(2)
-    expect(data.prompt).toContain('brass lamp')
+    expect(data.prompt).toBe('A woman lights a brass lamp.')
+    expect(data.sentPrompt).toBe('A woman lights a brass lamp.\n\nInk wash.')
+    expect(generateImagesMock.mock.calls[0][0].prompt).toBe(data.sentPrompt)
     expect(writePromptMock).toHaveBeenCalledWith(dataDir, storyId, 'pr-lamp', 'close on her hands')
     expect(generateImagesMock.mock.calls[0][0]).toMatchObject({ modelId: 'img/model', count: 2, aspectRatio: '16:9' })
   })
@@ -113,17 +115,34 @@ describe('image routes', () => {
     const res = await call(`/stories/${storyId}/images/generate`, {
       method: 'POST', body: JSON.stringify({ fragmentId: 'pr-lamp', mode: 'guided', prompt: 'A lamp.' }),
     })
-    expect((await res.json()).prompt).toBe('A lamp.\n\nInk wash.')
+    const data = await res.json()
+    expect(data.prompt).toBe('A lamp.')
+    expect(data.sentPrompt).toBe('A lamp.\n\nInk wash.')
     expect(writePromptMock).not.toHaveBeenCalled()
   })
 
-  it('freeform uses the prompt verbatim and requires one', async () => {
+  it('freeform requires a prompt and gets the house style unless switched off', async () => {
     await configure({ providerId: 'prov-or', modelId: 'img/model' })
     generateImagesMock.mockResolvedValue({ images: [{ dataUrl: PNG, mediaType: 'image/png' }] })
     let res = await call(`/stories/${storyId}/images/generate`, { method: 'POST', body: JSON.stringify({ fragmentId: 'pr-lamp', mode: 'freeform' }) })
     expect(res.status).toBe(422)
     res = await call(`/stories/${storyId}/images/generate`, { method: 'POST', body: JSON.stringify({ fragmentId: 'pr-lamp', mode: 'freeform', prompt: 'Just a moon.' }) })
-    expect((await res.json()).prompt).toBe('Just a moon.')
+    expect(await res.json()).toMatchObject({ prompt: 'Just a moon.', sentPrompt: 'Just a moon.\n\nInk wash.', styled: true })
+    res = await call(`/stories/${storyId}/images/generate`, {
+      method: 'POST', body: JSON.stringify({ fragmentId: 'pr-lamp', mode: 'freeform', prompt: 'Just a moon.', applyStyle: false }),
+    })
+    expect(await res.json()).toMatchObject({ sentPrompt: 'Just a moon.', styled: false })
+    expect(generateImagesMock.mock.calls[1][0].prompt).toBe('Just a moon.')
+  })
+
+  it('puts the house style first when placement is start', async () => {
+    await configure({ providerId: 'prov-or', modelId: 'img/model' })
+    generateImagesMock.mockResolvedValue({ images: [{ dataUrl: PNG, mediaType: 'image/png' }] })
+    await call(`/stories/${storyId}/settings`, { method: 'PATCH', body: JSON.stringify({ imageStylePlacement: 'start' }) })
+    const res = await call(`/stories/${storyId}/images/generate`, {
+      method: 'POST', body: JSON.stringify({ fragmentId: 'pr-lamp', mode: 'freeform', prompt: 'Just a moon.' }),
+    })
+    expect((await res.json()).sentPrompt).toBe('Ink wash.\n\nJust a moon.')
   })
 
   it('attach saves an image fragment and appends it to the passage refs', async () => {
@@ -157,7 +176,7 @@ describe('image routes', () => {
     expect(res.status).toBe(200)
     const data = await res.json()
     expect(data.image.type).toBe('image')
-    expect(generateImagesMock.mock.calls[0][0]).toMatchObject({ count: 1, aspectRatio: '3:2' })
+    expect(generateImagesMock.mock.calls[0][0]).toMatchObject({ count: 1, aspectRatio: '3:2', prompt: 'A lamp in the dark.\n\nInk wash.' })
     const passage = await getFragment(dataDir, storyId, 'pr-lamp')
     expect(passage!.meta.visualRefs).toEqual([{ fragmentId: data.image.id, kind: 'image' }])
   })
@@ -165,5 +184,12 @@ describe('image routes', () => {
   it('story settings accept a house style', async () => {
     const res = await call(`/stories/${storyId}/settings`, { method: 'PATCH', body: JSON.stringify({ imageStyle: '  Oil on linen.  ' }) })
     expect((await res.json()).settings.imageStyle).toBe('Oil on linen.')
+  })
+
+  it('story settings accept a house style placement', async () => {
+    let res = await call(`/stories/${storyId}/settings`, { method: 'PATCH', body: JSON.stringify({ imageStylePlacement: 'start' }) })
+    expect((await res.json()).settings.imageStylePlacement).toBe('start')
+    res = await call(`/stories/${storyId}/settings`, { method: 'PATCH', body: JSON.stringify({ imageStylePlacement: 'middle' }) })
+    expect(res.status).toBe(422)
   })
 })

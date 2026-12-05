@@ -152,9 +152,11 @@ export const StoryMetaSchema = z.object({
       guidedContinuePrompt: z.string().optional(),
       guidedSceneSettingPrompt: z.string().optional(),
       guidedSuggestPrompt: z.string().optional(),
-      // House style appended to every illustration prompt for this story
+      // House style added to every illustration prompt for this story
       // (medium, palette, era). Empty = no house style.
       imageStyle: z.string().max(500).optional(),
+      // Where the house style goes in the prompt. Absent = end.
+      imageStylePlacement: z.enum(['start', 'end']).optional(),
       disableThinking: z.boolean().default(false),
       expandThoughtsByDefault: z.boolean().default(true),
       // erratanet provenance. Absent for purely local stories.

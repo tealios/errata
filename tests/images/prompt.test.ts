@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { charactersInPassage, buildIllustrationRequest, withHouseStyle } from '@/server/images/prompt'
+import { charactersInPassage, buildIllustrationRequest, withHouseStyle, ILLUSTRATION_SYSTEM } from '@/server/images/prompt'
 import type { Fragment } from '@/server/fragments/schema'
 
 function frag(id: string, name: string, content = '', extra: Partial<Fragment> = {}): Fragment {
@@ -40,5 +40,15 @@ describe('illustration prompt', () => {
     expect(withHouseStyle('A lamp.', 'Ink wash.')).toBe('A lamp.\n\nInk wash.')
     expect(withHouseStyle('A lamp. Ink wash.', 'Ink wash.')).toBe('A lamp. Ink wash.')
     expect(withHouseStyle(' A lamp. ', undefined)).toBe('A lamp.')
+  })
+
+  it('prepends the house style when placed at the start', () => {
+    expect(withHouseStyle('A lamp.', 'Ink wash.', 'start')).toBe('Ink wash.\n\nA lamp.')
+    expect(withHouseStyle('A lamp.', 'Ink wash.', 'end')).toBe('A lamp.\n\nInk wash.')
+  })
+
+  it('tells the librarian not to restate the house style', () => {
+    expect(ILLUSTRATION_SYSTEM).not.toMatch(/end the prompt with it/i)
+    expect(ILLUSTRATION_SYSTEM).toMatch(/added separately/i)
   })
 })
