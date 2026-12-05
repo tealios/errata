@@ -287,6 +287,25 @@ export function ProseOutlinePanel({
                         }`}>
                           {currentProseNumber}
                         </span>
+                        {cover && (
+                          <span className="relative block mb-1">
+                            <img
+                              src={cover.imageUrl}
+                              alt=""
+                              loading="lazy"
+                              decoding="async"
+                              className={`block w-full h-12 rounded-sm object-cover ring-1 ring-border/40 transition-opacity ${
+                                isActive ? 'opacity-100' : 'opacity-75 group-hover/item:opacity-100'
+                              }`}
+                              style={{ objectPosition: headerFocalPosition(cover.boundary) }}
+                            />
+                            {images.length > 1 && (
+                              <span className="absolute bottom-1 right-1 rounded-sm bg-background/85 px-1 text-[0.5625rem] font-mono leading-tight text-muted-foreground">
+                                +{images.length - 1}
+                              </span>
+                            )}
+                          </span>
+                        )}
                         {fragment.description && (
                           <span className={`block text-[0.625rem] italic truncate mb-0.5 ${
                             isActive
@@ -304,25 +323,6 @@ export function ProseOutlinePanel({
                           <OutlinePreview content={fragment.content} />
                         </span>
                       </div>
-                      {cover && (
-                        <span className="relative shrink-0 self-start mt-0.5">
-                          <img
-                            src={cover.imageUrl}
-                            alt=""
-                            loading="lazy"
-                            decoding="async"
-                            className={`block size-8 rounded-sm object-cover ring-1 ring-border/40 transition-opacity ${
-                              isActive ? 'opacity-100' : 'opacity-75 group-hover/item:opacity-100'
-                            }`}
-                            style={{ objectPosition: headerFocalPosition(cover.boundary) }}
-                          />
-                          {images.length > 1 && (
-                            <span className="absolute -bottom-1 -right-1 rounded-sm bg-background/90 px-0.5 text-[0.5625rem] font-mono leading-tight text-muted-foreground ring-1 ring-border/40">
-                              +{images.length - 1}
-                            </span>
-                          )}
-                        </span>
-                      )}
                     </div>
                   </button>
                 )
