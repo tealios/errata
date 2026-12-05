@@ -175,7 +175,7 @@ export function StorySidebar({
             <SidebarMenu>
               <SidebarMenuItem>
                 <SidebarMenuButton
-                  isActive={activeSection === null}
+                  isActive={activeSection === null && !imageStudioActive}
                   onClick={() => { onSectionChange(null); dismissMobileSheet() }}
                   tooltip="Story"
                   data-component-id="sidebar-story-link"
