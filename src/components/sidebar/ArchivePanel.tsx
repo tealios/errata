@@ -8,6 +8,7 @@ import { Spinner, EmptyState } from '@/components/ui/async-view'
 import { Trash2, Archive, Search } from 'lucide-react'
 import { componentId } from '@/lib/dom-ids'
 import { useConfirm } from '@/components/ui/confirm-dialog'
+import { cn } from '@/lib/utils'
 
 interface ArchivePanelProps {
   storyId: string
@@ -64,6 +65,7 @@ export function ArchivePanel({ storyId, onSelect }: ArchivePanelProps) {
   const queryClient = useQueryClient()
   const confirm = useConfirm()
   const [search, setSearch] = useState('')
+  const [typeFilter, setTypeFilter] = useState<string | null>(null)
   const [note, setNote] = useState<string | null>(null)
 
   useEffect(() => {
@@ -107,7 +109,7 @@ export function ArchivePanel({ storyId, onSelect }: ArchivePanelProps) {
 
   const total = archivedFragments?.length ?? 0
 
-  const groups = useMemo(() => {
+  const allGroups = useMemo(() => {
     const q = search.trim().toLowerCase()
     const matches = (archivedFragments ?? []).filter((f) => {
       if (!q) return true
@@ -130,6 +132,25 @@ export function ArchivePanel({ storyId, onSelect }: ArchivePanelProps) {
       return lb.length - la.length || a.localeCompare(b)
     })
   }, [archivedFragments, search])
+
+  // A filter whose kind has emptied out (restored / deleted) falls back to All.
+  useEffect(() => {
+    if (typeFilter && !(archivedFragments ?? []).some((f) => f.type === typeFilter)) setTypeFilter(null)
+  }, [archivedFragments, typeFilter])
+
+  const kinds = useMemo(() => {
+    const counts = new Map<string, number>()
+    for (const f of archivedFragments ?? []) counts.set(f.type, (counts.get(f.type) ?? 0) + 1)
+    return [...counts.entries()].sort(([a, ca], [b, cb]) => {
+      if (a === 'prose') return -1
+      if (b === 'prose') return 1
+      return cb - ca || a.localeCompare(b)
+    })
+  }, [archivedFragments])
+
+  const groups = typeFilter ? allGroups.filter(([type]) => type === typeFilter) : allGroups
+  const matchCount = (type: string | null) =>
+    type ? (allGroups.find(([t]) => t === type)?.[1].length ?? 0) : allGroups.reduce((n, [, l]) => n + l.length, 0)
 
   const deleteOne = async (fragment: Fragment) => {
     const ok = await confirm({
@@ -163,6 +184,39 @@ export function ArchivePanel({ storyId, onSelect }: ArchivePanelProps) {
           <p className="text-[0.6875rem] text-muted-foreground leading-relaxed">
             Archived fragments are left out of the story and its context. Restore one to bring it back.
           </p>
+        )}
+        {kinds.length > 1 && (
+          <div
+            role="tablist"
+            aria-label="Filter by kind"
+            className="flex flex-wrap items-baseline gap-x-3 gap-y-1 border-b border-border/40"
+            data-component-id="archive-filters"
+          >
+            {[null, ...kinds.map(([t]) => t)].map((type) => {
+              const active = typeFilter === type
+              const n = matchCount(type)
+              return (
+                <button
+                  key={type ?? 'all'}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  onClick={() => setTypeFilter(type)}
+                  className={cn(
+                    '-mb-px border-b pb-1 text-[0.75rem] transition-colors focus-visible:outline-none focus-visible:text-foreground',
+                    active
+                      ? 'border-primary text-foreground'
+                      : 'border-transparent text-muted-foreground hover:text-foreground',
+                    n === 0 && !active && 'opacity-50',
+                  )}
+                  data-component-id={componentId('archive-filter', type ?? 'all')}
+                >
+                  {type ? labelFor(type, true) : 'All'}
+                  <span className="ml-1 tabular-nums text-[0.625rem] text-muted-foreground">{n}</span>
+                </button>
+              )
+            })}
+          </div>
         )}
         {total > 4 && (
           <div className="relative">
@@ -198,7 +252,7 @@ export function ArchivePanel({ storyId, onSelect }: ArchivePanelProps) {
           {!isLoading && groups.length === 0 && (
             <EmptyState
               icon={<Archive className="size-5" />}
-              title={search.trim() ? 'Nothing matches' : 'Nothing archived'}
+              title={search.trim() || typeFilter ? 'Nothing matches' : 'Nothing archived'}
               hint={search.trim()
                 ? 'Search looks through names, descriptions and the text itself.'
                 : 'Removed passages and archived fragments rest here until you restore or delete them.'}
