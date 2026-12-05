@@ -104,7 +104,7 @@ describe('prose image header — ErrataNet round trip', () => {
     const mediaById = new Map<string, ApiFragment>(
       created.filter((f) => f.type === 'image').map((f) => [f.id, f as unknown as ApiFragment]),
     )
-    expect(resolveHeaderImage(prose as unknown as ApiFragment, mediaById)).toEqual({
+    expect(resolveHeaderImage(prose as unknown as ApiFragment, mediaById)).toMatchObject({
       imageUrl: PNG_DATA_URL,
       name: 'Harbor at dusk',
       boundary: { x: 0.1, y: 0.2, width: 0.4, height: 0.4 },

@@ -1220,6 +1220,73 @@ return rules.map(r => r.content).join('\\n')`}</div>
     ],
   },
   {
+    id: 'images',
+    title: 'Illustrations',
+    description: 'Draw images for passages with an image model, briefed by the librarian or by you.',
+    subsections: [
+      {
+        id: 'overview',
+        title: 'Setting up',
+        content: (
+          <>
+            <P>
+              Choose an illustrator in <strong className="text-foreground/75">Settings → Image Generation</strong>:
+              an OpenRouter provider and one of its image models. Until both are set, passages don't offer
+              Illustrate at all.
+            </P>
+            <P>
+              The <strong className="text-foreground/75">House style</strong> belongs to the story. It's added to
+              every Automatic and Guided brief, so illustrations across the book share a medium and palette.
+            </P>
+          </>
+        ),
+      },
+      {
+        id: 'modes',
+        title: 'Automatic, Guided, Freeform',
+        content: (
+          <>
+            <P>
+              Click a passage and choose <strong className="text-foreground/75">Illustrate</strong>.
+            </P>
+            <P>
+              <strong className="text-foreground/75">Automatic</strong> has the librarian pick the moment and
+              write the brief from the passage and the characters in it, then draws one image and puts it on
+              the page.
+            </P>
+            <P>
+              <strong className="text-foreground/75">Guided</strong> opens the illustration sheet. Add a
+              direction (a moment, a framing, a mood) on top of the librarian's reading, pick a frame and how
+              many drafts to draw.
+            </P>
+            <P>
+              <strong className="text-foreground/75">Freeform</strong> sends your prompt exactly as written.
+              <em> Draft from the passage</em> gives you the librarian's brief to edit.
+            </P>
+            <Tip>Not right? Regenerate draws again from the same brief; the pen icon moves the brief into Freeform so you can change it.</Tip>
+          </>
+        ),
+      },
+      {
+        id: 'keeping',
+        title: 'Keeping images',
+        content: (
+          <>
+            <P>
+              <strong className="text-foreground/75">Keep</strong> saves a draft as an image fragment and links it
+              to the passage. Drafts you don't keep are gone when you close the app.
+            </P>
+            <P>
+              A passage can carry several images. The first is its cover plate; the rest sit in a filmstrip
+              under it. From the plate's controls you can make the shown image the cover, or remove it from the
+              passage (it stays in your image library).
+            </P>
+          </>
+        ),
+      },
+    ],
+  },
+  {
     id: 'timelines',
     title: 'Timelines',
     description: 'Explore alternate story directions by forking your narrative at any point.',

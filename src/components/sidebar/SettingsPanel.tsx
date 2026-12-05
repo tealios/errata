@@ -6,6 +6,7 @@ import { Settings2, ChevronRight, ExternalLink, Eye, EyeOff, Puzzle, RotateCcw, 
 import { useHelp } from '@/hooks/use-help'
 import { CustomCssPanel } from '@/components/settings/CustomCssPanel'
 import { TtsSettings } from '@/components/settings/TtsSettings'
+import { ImageGenerationSettings } from '@/components/settings/ImageGenerationSettings'
 import { SharingPanel } from '@/components/settings/SharingPanel'
 import { ProseColorsControls } from '@/components/settings/ProseColorsPanel'
 import { CustomTransformsControls } from '@/components/settings/CustomTransformsPanel'
@@ -848,6 +849,10 @@ export function SettingsPanel({
       </SettingsSection>
 
       {/* Authoring (transforms + guided prompts) */}
+      <SettingsSection id="set-images" label="Image Generation" group="Writing">
+        <ImageGenerationSettings story={story} onManageProviders={onManageProviders} />
+      </SettingsSection>
+
       <SettingsSection id="set-authoring" label="Authoring" group="Writing">
         <SectionHeading label="Authoring" />
         <div className="space-y-6">

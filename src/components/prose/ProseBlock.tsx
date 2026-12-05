@@ -7,13 +7,22 @@ import { Button } from '@/components/ui/button'
 import { StreamMarkdown } from '@/components/ui/stream-markdown'
 import { ChevronRail } from './ChevronRail'
 import { ProseImageHeader } from './ProseImageHeader'
-import { resolveHeaderImage } from '@/lib/fragment-visuals'
+import { resolveHeaderImages } from '@/lib/fragment-visuals'
+import { IllustrateChooser } from '@/components/illustration/IllustrateChooser'
+import { PendingPlate } from '@/components/illustration/parts'
+import {
+  useImageGenerationStatus,
+  useIllustrateState,
+  openIllustrationSheet,
+  runAutoIllustration,
+  dismissAutoIllustration,
+} from '@/lib/illustrate'
 import { GenerationThoughts } from './GenerationThoughts'
 import { ProseInlineEditor } from './ProseInlineEditor'
 import { anchorFromPoint, resolveCaretOffset } from '@/lib/prose-caret'
 import { type ThoughtStep } from './InlineGenerationInput'
 import { buildAnnotationHighlighter, formatDialogue, composeTextTransforms, stripEmphasisInDialogue, type Annotation } from '@/lib/character-mentions'
-import { RefreshCw, Undo2, PenLine, Bug, Trash2, GitBranch, MessageSquare, ChevronDown, ChevronLeft, ChevronRight, Info, BookOpen, Volume2, Square } from 'lucide-react'
+import { RefreshCw, Undo2, PenLine, Bug, Trash2, GitBranch, MessageSquare, ChevronDown, ChevronLeft, ChevronRight, Info, BookOpen, Volume2, Square, ImagePlus } from 'lucide-react'
 import { Caption } from '@/components/ui/prose-text'
 import { useConfirm } from '@/components/ui/confirm-dialog'
 import { useTtsSettings, useIsReadingFragment, playFragment, stopTts, resolveReadAloudText } from '@/lib/tts'
@@ -145,7 +154,7 @@ export const ProseBlock = memo(function ProseBlock({
     select: (s) => s.settings.expandThoughtsByDefault,
   })
   const confirm = useConfirm()
-  const [actionMode, setActionMode] = useState<'regenerate' | null>(null)
+  const [actionMode, setActionMode] = useState<'regenerate' | 'illustrate' | null>(null)
   const [showUndo, setShowUndo] = useState(false)
   const [isStreamingAction, setIsStreamingAction] = useState(false)
   const [streamedActionText, setStreamedActionText] = useState('')
@@ -495,11 +504,21 @@ export const ProseBlock = memo(function ProseBlock({
     return formatDialogue
   }, [mentionsEnabled, annotations, onClickMention, mentionColors])
 
-  // Resolve a linked image for the passage header (first image visual ref).
-  const headerImage = useMemo(
-    () => (mediaById ? resolveHeaderImage(fragment, mediaById) : null),
+  // Linked images: the first is the passage's cover plate, the rest its filmstrip.
+  const headerImages = useMemo(
+    () => (mediaById ? resolveHeaderImages(fragment, mediaById) : []),
     [fragment, mediaById],
   )
+
+  const { data: imageStatus } = useImageGenerationStatus()
+  const canIllustrate = !!imageStatus?.available
+  const autoRun = useIllustrateState((s) => s.auto[fragment.id])
+  const chooseIllustration = (mode: 'auto' | 'guided' | 'freeform') => {
+    setActionMode(null)
+    setShowActions(false)
+    if (mode === 'auto') void runAutoIllustration(queryClient, storyId, fragment.id)
+    else openIllustrationSheet(storyId, fragment.id, mode)
+  }
 
   return (
     <div ref={blockRef} className="group relative mb-6" data-prose-index={displayIndex} data-component-id={`prose-${fragment.id}-block`}>
@@ -511,9 +530,24 @@ export const ProseBlock = memo(function ProseBlock({
       )}
 
       {/* Linked image — framed plate at the top of the passage */}
-      {headerImage && (
-        <ProseImageHeader storyId={storyId} fragment={fragment} header={headerImage} />
-      )}
+      {headerImages.length > 0 ? (
+        <ProseImageHeader
+          storyId={storyId}
+          fragment={fragment}
+          images={headerImages}
+          pending={autoRun?.status === 'running'}
+          pendingError={autoRun?.status === 'error' ? autoRun.error : undefined}
+          onRetryPending={() => void runAutoIllustration(queryClient, storyId, fragment.id)}
+          onDismissPending={() => dismissAutoIllustration(fragment.id)}
+        />
+      ) : autoRun ? (
+        <PendingPlate
+          aspect={imageStatus?.config.defaultAspectRatio}
+          error={autoRun.status === 'error' ? autoRun.error : undefined}
+          onRetry={() => void runAutoIllustration(queryClient, storyId, fragment.id)}
+          onDismiss={() => dismissAutoIllustration(fragment.id)}
+        />
+      ) : null}
 
       {/* User prompt header — left-aligned accent bar, display font, inline editable */}
       {fragment.description && (
@@ -722,7 +756,13 @@ export const ProseBlock = memo(function ProseBlock({
           data-component-id="prose-block-actions"
           data-docked={isCoarsePointer || undefined}
         >
-          {actionMode ? (
+          {actionMode === 'illustrate' ? (
+            <IllustrateChooser
+              onChoose={chooseIllustration}
+              onBack={() => { setActionMode(null); setShowActions(true) }}
+              busy={autoRun?.status === 'running'}
+            />
+          ) : actionMode ? (
             /* Regenerate input — inline textarea */
             <div className="w-full max-w-md rounded-xl border border-border/40 bg-popover/95 backdrop-blur-md shadow-lg shadow-black/[0.06] overflow-hidden">
               <textarea
@@ -894,6 +934,16 @@ export const ProseBlock = memo(function ProseBlock({
                   >
                     <BookOpen className="size-3.5" />
                     Analyze
+                  </button>
+                )}
+                {canIllustrate && (
+                  <button
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[0.6875rem] text-muted-foreground hover:text-foreground hover:bg-accent/60 transition-all"
+                    onClick={() => { setActionMode('illustrate'); setShowActions(false) }}
+                    data-component-id={`prose-${fragment.id}-illustrate`}
+                  >
+                    <ImagePlus className="size-3.5" />
+                    Illustrate
                   </button>
                 )}
                 <button

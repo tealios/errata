@@ -2,6 +2,9 @@ import { describe, expect, it } from 'vitest'
 import {
   parseHeaderAspect,
   resolveHeaderImage,
+  resolveHeaderImages,
+  promoteImageRef,
+  removeImageRef,
   headerFocalPosition,
   parseHeaderFade,
   DEFAULT_HEADER_ASPECT,
@@ -69,6 +72,7 @@ describe('resolveHeaderImage', () => {
       meta: { visualRefs: [{ fragmentId: 'im-pic1', kind: 'image', boundary: { x: 0.1, y: 0.2, width: 0.5, height: 0.5 } }] },
     })
     expect(resolveHeaderImage(prose, mediaById)).toEqual({
+      fragmentId: 'im-pic1',
       imageUrl: 'https://example.com/harbor.jpg',
       name: 'Harbor at dusk',
       boundary: { x: 0.1, y: 0.2, width: 0.5, height: 0.5 },
@@ -87,6 +91,37 @@ describe('resolveHeaderImage', () => {
     const empty = makeFragment({ id: 'im-empty', type: 'image', content: '   ' })
     const prose = makeFragment({ meta: { visualRefs: [{ fragmentId: 'im-empty', kind: 'image' }] } })
     expect(resolveHeaderImage(prose, new Map([[empty.id, empty]]))).toBeNull()
+  })
+})
+
+describe('multiple images on a passage', () => {
+  const a = makeFragment({ id: 'im-aaaa', type: 'image', name: 'A', content: 'https://x/a.jpg' })
+  const b = makeFragment({ id: 'im-bbbb', type: 'image', name: 'B', content: 'https://x/b.jpg' })
+  const mediaById = new Map<string, Fragment>([[a.id, a], [b.id, b]])
+  const meta = {
+    visualRefs: [
+      { fragmentId: 'ic-icon', kind: 'icon' },
+      { fragmentId: 'im-gone', kind: 'image' },
+      { fragmentId: 'im-aaaa', kind: 'image' },
+      { fragmentId: 'im-bbbb', kind: 'image' },
+    ],
+  }
+
+  it('resolves every usable image ref in order, skipping missing ones', () => {
+    const images = resolveHeaderImages(makeFragment({ meta }), mediaById)
+    expect(images.map((i) => i.fragmentId)).toEqual(['im-aaaa', 'im-bbbb'])
+    expect(resolveHeaderImage(makeFragment({ meta }), mediaById)?.fragmentId).toBe('im-aaaa')
+  })
+
+  it('promotes an image to cover without disturbing icons', () => {
+    const next = promoteImageRef(meta, 'im-bbbb').visualRefs as Array<{ fragmentId: string }>
+    expect(next.map((r) => r.fragmentId)).toEqual(['ic-icon', 'im-bbbb', 'im-gone', 'im-aaaa'])
+    expect(promoteImageRef(meta, 'im-nope')).toBe(meta)
+  })
+
+  it('removes an image ref', () => {
+    const next = removeImageRef(meta, 'im-aaaa').visualRefs as Array<{ fragmentId: string }>
+    expect(next.map((r) => r.fragmentId)).toEqual(['ic-icon', 'im-gone', 'im-bbbb'])
   })
 })
 

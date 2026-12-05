@@ -242,6 +242,8 @@ export function parseHeaderAspect(meta: Record<string, unknown> | undefined): He
 }
 
 export interface HeaderImage {
+  /** The image fragment's id. */
+  fragmentId: string
   imageUrl: string
   name: string
   boundary?: BoundaryBox
@@ -256,13 +258,44 @@ export function resolveHeaderImage(
   fragment: Fragment,
   mediaById: Map<string, Fragment>,
 ): HeaderImage | null {
-  const ref = parseVisualRefs(fragment.meta).find((r) => r.kind === 'image')
-  if (!ref) return null
-  const media = mediaById.get(ref.fragmentId)
-  if (!media) return null
-  const imageUrl = readImageUrl(media)
-  if (!imageUrl) return null
-  return { imageUrl, name: media.name, boundary: ref.boundary }
+  return resolveHeaderImages(fragment, mediaById)[0] ?? null
+}
+
+/**
+ * Every linked image with a usable URL, in ref order. The first is the
+ * passage's cover plate; the rest make up its filmstrip.
+ */
+export function resolveHeaderImages(
+  fragment: Fragment,
+  mediaById: Map<string, Fragment>,
+): HeaderImage[] {
+  const images: HeaderImage[] = []
+  for (const ref of parseVisualRefs(fragment.meta)) {
+    if (ref.kind !== 'image') continue
+    const media = mediaById.get(ref.fragmentId)
+    if (!media) continue
+    const imageUrl = readImageUrl(media)
+    if (!imageUrl) continue
+    images.push({ fragmentId: media.id, imageUrl, name: media.name, boundary: ref.boundary })
+  }
+  return images
+}
+
+/** Move one image ref to the front (making it the cover), keeping the rest in order. */
+export function promoteImageRef(meta: Record<string, unknown>, imageId: string): Record<string, unknown> {
+  const raw = Array.isArray(meta.visualRefs) ? (meta.visualRefs as Array<Record<string, unknown>>) : []
+  const target = raw.find((r) => r?.fragmentId === imageId && r?.kind === 'image')
+  if (!target) return meta
+  const firstImage = raw.findIndex((r) => r?.kind === 'image')
+  const rest = raw.filter((r) => r !== target)
+  const at = firstImage < 0 ? 0 : Math.min(firstImage, rest.length)
+  return { ...meta, visualRefs: [...rest.slice(0, at), target, ...rest.slice(at)] }
+}
+
+/** Unlink an image from a fragment. The image fragment itself is untouched. */
+export function removeImageRef(meta: Record<string, unknown>, imageId: string): Record<string, unknown> {
+  const raw = Array.isArray(meta.visualRefs) ? (meta.visualRefs as Array<Record<string, unknown>>) : []
+  return { ...meta, visualRefs: raw.filter((r) => !(r?.fragmentId === imageId && r?.kind === 'image')) }
 }
 
 /**

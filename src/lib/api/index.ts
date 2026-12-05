@@ -24,6 +24,15 @@ export { sharing } from './sharing'
 export { erratanet } from './erratanet'
 export { storySetup } from './story-setup'
 export { attachments } from './attachments'
+export { images } from './images'
+export type {
+  IllustrationMode,
+  ImageModelInfo,
+  ImageGenerationConfig,
+  ImageGenerationStatus,
+  GeneratedImage,
+  GenerateIllustrationsResult,
+} from './images'
 export type { UploadedAttachment, ModelImageCapability } from './attachments'
 export type {
   StorySetupChecklistItem,
@@ -58,6 +67,7 @@ import { sharing } from './sharing'
 import { erratanet } from './erratanet'
 import { storySetup } from './story-setup'
 import { attachments } from './attachments'
+import { images } from './images'
 
 export const api = {
   stories,
@@ -80,4 +90,5 @@ export const api = {
   erratanet,
   storySetup,
   attachments,
+  images,
 }
