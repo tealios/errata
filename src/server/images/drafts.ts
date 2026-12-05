@@ -140,7 +140,9 @@ export async function markDraftKept(
   const next: DraftBatch = {
     ...batch,
     images: batch.images.map((i) =>
-      i.key === key ? { ...i, keptAs: kept.fragmentId, ...(kept.attachedTo ? { attachedTo: kept.attachedTo } : {}) } : i),
+      i.key === key
+        ? { key: i.key, file: i.file, mediaType: i.mediaType, keptAs: kept.fragmentId, ...(kept.attachedTo ? { attachedTo: kept.attachedTo } : {}) }
+        : i),
   }
   await writeJsonAtomic(batchPath(dataDir, storyId, batchId), next)
   return next

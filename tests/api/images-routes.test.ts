@@ -5,9 +5,10 @@ import { createStory, createFragment, getFragment, listFragments } from '@/serve
 import { getGlobalConfig, saveGlobalConfig } from '@/server/config/storage'
 import type { Fragment } from '@/server/fragments/schema'
 
-const { generateImagesMock, writePromptMock } = vi.hoisted(() => ({
+const { generateImagesMock, writePromptMock, writeImagePromptMock } = vi.hoisted(() => ({
   generateImagesMock: vi.fn(),
   writePromptMock: vi.fn(),
+  writeImagePromptMock: vi.fn(),
 }))
 
 vi.mock('@/server/images/openrouter', async (orig) => ({
@@ -19,6 +20,7 @@ vi.mock('@/server/images/openrouter', async (orig) => ({
 vi.mock('@/server/images/prompt', async (orig) => ({
   ...(await orig<typeof import('@/server/images/prompt')>()),
   writeIllustrationPrompt: writePromptMock,
+  writeImagePrompt: writeImagePromptMock,
 }))
 
 const PNG = 'data:image/png;base64,iVBORw0KGgo='
@@ -60,6 +62,7 @@ describe('image routes', () => {
     app = createApp(dataDir)
     generateImagesMock.mockReset()
     writePromptMock.mockReset()
+    writeImagePromptMock.mockReset()
     await createStory(dataDir, {
       id: storyId, name: 'Img', description: '', coverImage: null, summary: '',
       createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(),
@@ -101,7 +104,8 @@ describe('image routes', () => {
     })
     expect(res.status).toBe(200)
     const data = await res.json()
-    expect(data.images).toHaveLength(2)
+    expect(data.batch.images).toHaveLength(2)
+    expect(data.batch).toMatchObject({ subjectId: 'pr-lamp', kind: 'scene', mode: 'guided', prompt: 'A woman lights a brass lamp.' })
     expect(data.prompt).toBe('A woman lights a brass lamp.')
     expect(data.sentPrompt).toBe('A woman lights a brass lamp.\n\nInk wash.')
     expect(generateImagesMock.mock.calls[0][0].prompt).toBe(data.sentPrompt)
@@ -247,6 +251,102 @@ describe('image routes', () => {
     it('story settings accept reference ids', async () => {
       const res = await call(`/stories/${storyId}/settings`, { method: 'PATCH', body: JSON.stringify({ imageReferences: ['im-a', 'im-b'] }) })
       expect((await res.json()).settings.imageReferences).toEqual(['im-a', 'im-b'])
+    })
+  })
+
+  describe('studio drafts', () => {
+    beforeEach(async () => {
+      await configure({ providerId: 'prov-or', modelId: 'img/model' })
+      await createFragment(dataDir, storyId, { ...prose('ch-mara', 'Tall, silver braid.'), type: 'character', name: 'Mara Voss' })
+      generateImagesMock.mockResolvedValue({ images: [{ dataUrl: PNG, mediaType: 'image/png' }] })
+    })
+
+    const draw = (body: Record<string, unknown>) =>
+      call(`/stories/${storyId}/images/generate`, { method: 'POST', body: JSON.stringify(body) })
+
+    it('briefs a character subject with the kind-aware writer and saves a draft', async () => {
+      writeImagePromptMock.mockResolvedValue('A tall woman, front, side and back.')
+      const res = await draw({ subjectId: 'ch-mara', kind: 'sheet', mode: 'guided', guidance: 'travelling clothes' })
+      expect(res.status).toBe(200)
+      const { batch } = await res.json()
+      expect(writeImagePromptMock).toHaveBeenCalledWith(dataDir, storyId, { subjectId: 'ch-mara', kind: 'sheet', guidance: 'travelling clothes' })
+      expect(writePromptMock).not.toHaveBeenCalled()
+      expect(batch).toMatchObject({ subjectId: 'ch-mara', kind: 'sheet' })
+
+      const list = await (await call(`/stories/${storyId}/images/drafts`)).json()
+      expect(list.batches.map((b: { id: string }) => b.id)).toEqual([batch.id])
+
+      const img = await call(`/stories/${storyId}/images/drafts/${batch.id}/${batch.images[0].key}`)
+      expect(img.status).toBe(200)
+      expect(img.headers.get('content-type')).toBe('image/png')
+    })
+
+    it('defaults the kind from the subject type', async () => {
+      writeImagePromptMock.mockResolvedValue('A portrait.')
+      const { batch } = await (await draw({ subjectId: 'ch-mara', mode: 'guided' })).json()
+      expect(batch.kind).toBe('portrait')
+    })
+
+    it('draws with no subject from direction or a prompt, and refuses neither', async () => {
+      let res = await draw({ subjectId: null, mode: 'guided' })
+      expect(res.status).toBe(422)
+      writeImagePromptMock.mockResolvedValue('A brass key.')
+      res = await draw({ subjectId: null, kind: 'object', mode: 'guided', guidance: 'a brass key' })
+      expect((await res.json()).batch).toMatchObject({ subjectId: null, kind: 'object' })
+      res = await draw({ subjectId: null, mode: 'freeform', prompt: 'A moon.' })
+      expect((await res.json()).batch).toMatchObject({ subjectId: null, kind: 'free', prompt: 'A moon.' })
+    })
+
+    it('keeps a draft onto its subject, onto another fragment, or into Media only', async () => {
+      const { batch } = await (await draw({ subjectId: 'ch-mara', mode: 'freeform', prompt: 'Mara.', count: 1 })).json()
+      const key = batch.images[0].key
+      const keep = (body: Record<string, unknown>) =>
+        call(`/stories/${storyId}/images/drafts/${batch.id}/${key}/keep`, { method: 'POST', body: JSON.stringify(body) })
+
+      let res = await keep({})
+      expect(res.status).toBe(200)
+      let data = await res.json()
+      expect(data.image).toMatchObject({ type: 'image', name: 'Mara Voss — portrait', content: PNG })
+      expect(data.image.meta.illustration).toMatchObject({ kind: 'portrait', subjectId: 'ch-mara', mode: 'freeform' })
+      expect((await getFragment(dataDir, storyId, 'ch-mara'))!.meta.visualRefs).toEqual([{ fragmentId: data.image.id, kind: 'image' }])
+      expect(data.batch.images[0]).toMatchObject({ keptAs: data.image.id, attachedTo: 'ch-mara' })
+
+      res = await keep({ attachTo: 'pr-lamp', cover: true })
+      data = await res.json()
+      const lamp = await getFragment(dataDir, storyId, 'pr-lamp')
+      expect((lamp!.meta.visualRefs as Array<{ fragmentId: string }>)[0].fragmentId).toBe(data.image.id)
+
+      res = await keep({ attachTo: null })
+      data = await res.json()
+      expect(data.target).toBeNull()
+      expect(data.batch.images[0].attachedTo).toBeUndefined()
+    })
+
+    it('puts a kept image first when asked to make it the cover', async () => {
+      const { batch } = await (await draw({ subjectId: 'ch-mara', mode: 'freeform', prompt: 'Mara.' })).json()
+      const keep = (cover: boolean) =>
+        call(`/stories/${storyId}/images/drafts/${batch.id}/${batch.images[0].key}/keep`, { method: 'POST', body: JSON.stringify({ cover }) })
+      const first = (await (await keep(false)).json()).image.id
+      const second = (await (await keep(true)).json()).image.id
+      const refs = (await getFragment(dataDir, storyId, 'ch-mara'))!.meta.visualRefs as Array<{ fragmentId: string }>
+      expect(refs.map((r) => r.fragmentId)).toEqual([second, first])
+    })
+
+    it('discards a draft batch', async () => {
+      const { batch } = await (await draw({ subjectId: null, mode: 'freeform', prompt: 'A moon.' })).json()
+      let res = await call(`/stories/${storyId}/images/drafts/${batch.id}`, { method: 'DELETE' })
+      expect(res.status).toBe(200)
+      res = await call(`/stories/${storyId}/images/drafts/${batch.id}`, { method: 'DELETE' })
+      expect(res.status).toBe(404)
+      expect((await (await call(`/stories/${storyId}/images/drafts`)).json()).batches).toEqual([])
+    })
+
+    it('drafts a prompt for any subject and kind', async () => {
+      writeImagePromptMock.mockResolvedValue('A vaulted hall.')
+      const res = await call(`/stories/${storyId}/images/prompt`, {
+        method: 'POST', body: JSON.stringify({ subjectId: 'ch-mara', kind: 'portrait' }),
+      })
+      expect(await res.json()).toEqual({ prompt: 'A vaulted hall.' })
     })
   })
 

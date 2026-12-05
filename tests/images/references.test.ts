@@ -51,6 +51,12 @@ describe('illustration references', () => {
     expect(cat.suggested).toEqual(['im-mara'])
   })
 
+  it("suggests a non-prose subject's own image first, then characters named in it", async () => {
+    expect((await loadReferenceCatalog(dataDir, storyId, 'ch-mara')).suggested).toEqual(['im-mara'])
+    await createFragment(dataDir, storyId, frag('kn-yard', 'knowledge', 'The Yard', 'Where Ilo plays.', { visualRefs: [img('im-mara')] }))
+    expect((await loadReferenceCatalog(dataDir, storyId, 'kn-yard')).suggested).toEqual(['im-mara', 'im-ilo'])
+  })
+
   it('defaults to passage characters, then story references', async () => {
     expect(await defaultReferenceIds(dataDir, storyId, 'pr-lamp')).toEqual(['im-mara', 'im-style'])
   })

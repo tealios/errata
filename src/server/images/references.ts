@@ -78,8 +78,13 @@ function imagesOf(fragment: Fragment, images: Map<string, Fragment>): ReferenceI
 
 function suggestionsFor(passage: Fragment | null, owners: Fragment[], images: Map<string, Fragment>): string[] {
   if (!passage) return []
-  const characters = owners.filter((f) => f.type === 'character')
+  const characters = owners.filter((f) => f.type === 'character' && f.id !== passage.id)
   const ids: string[] = []
+  // A character or place drawn again should look like itself: its own image leads.
+  if (passage.type !== 'prose') {
+    const own = imagesOf(passage, images)[0]
+    if (own) ids.push(own.id)
+  }
   for (const c of charactersInPassage(passage.content, characters)) {
     const first = imagesOf(c, images)[0]
     if (first && !ids.includes(first.id)) ids.push(first.id)
@@ -107,8 +112,8 @@ export async function loadReferenceCatalog(dataDir: string, storyId: string, pas
 }
 
 /** What a run uses when nobody chose: passage characters, then story references. */
-export async function defaultReferenceIds(dataDir: string, storyId: string, passageId: string): Promise<string[]> {
-  const catalog = await loadReferenceCatalog(dataDir, storyId, passageId)
+export async function defaultReferenceIds(dataDir: string, storyId: string, passageId: string | null): Promise<string[]> {
+  const catalog = await loadReferenceCatalog(dataDir, storyId, passageId ?? undefined)
   return [...new Set([...catalog.suggested, ...catalog.story.map((r) => r.id)])]
 }
 

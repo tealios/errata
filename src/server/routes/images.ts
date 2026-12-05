@@ -13,8 +13,18 @@ import {
   listImageModels,
   type ImageModelInfo,
 } from '../images/openrouter'
-import { withHouseStyle, writeIllustrationPrompt } from '../images/prompt'
-import { attachIllustration } from '../images/attach'
+import { defaultKindFor, withHouseStyle, writeIllustrationPrompt, writeImagePrompt } from '../images/prompt'
+import { attachIllustration, keepImage } from '../images/attach'
+import {
+  IMAGE_KINDS,
+  deleteDraftBatch,
+  getDraftBatch,
+  listDraftBatches,
+  markDraftKept,
+  readDraftImage,
+  saveDraftBatch,
+  type ImageKind,
+} from '../images/drafts'
 import {
   defaultReferenceIds,
   loadReferenceCatalog,
@@ -36,7 +46,7 @@ const MAX_STORY_REFERENCES = 8
 async function pickReferences(
   dataDir: string,
   storyId: string,
-  passageId: string,
+  passageId: string | null,
   setup: { provider: ProviderConfig; modelId: string },
   requested?: string[],
 ): Promise<ResolvedReference[]> {
@@ -112,6 +122,7 @@ function fail(set: { status?: number | string }, err: unknown) {
 
 const Mode = t.Union([t.Literal('auto'), t.Literal('guided'), t.Literal('freeform')])
 const MAX_COUNT = 4
+const Kind = t.Union(IMAGE_KINDS.map((k) => t.Literal(k)))
 
 export function imageRoutes(dataDir: string) {
   return new Elysia({ detail: { tags: ['Images'] } })
@@ -162,41 +173,62 @@ export function imageRoutes(dataDir: string) {
 
     .post('/stories/:storyId/images/prompt', async ({ params, body, set }) => {
       try {
-        const prompt = await writeIllustrationPrompt(dataDir, params.storyId, body.fragmentId, body.guidance)
+        const subjectId = body.subjectId !== undefined ? body.subjectId : body.fragmentId ?? null
+        const subject = subjectId ? await getFragment(dataDir, params.storyId, subjectId) : null
+        if (subjectId && !subject) throw new Error('Subject not found')
+        const kind = (body.kind ?? defaultKindFor(subject?.type)) as ImageKind
+        const prompt = subject?.type === 'prose' && kind === 'scene'
+          ? await writeIllustrationPrompt(dataDir, params.storyId, subject.id, body.guidance)
+          : await writeImagePrompt(dataDir, params.storyId, { subjectId, kind, guidance: body.guidance })
         return { prompt }
       } catch (err) {
         return fail(set, err)
       }
     }, {
-      detail: { summary: 'Have the librarian write an illustration prompt for a passage' },
-      body: t.Object({ fragmentId: t.String(), guidance: t.Optional(t.String()) }),
+      detail: { summary: 'Have the librarian write an image prompt for a subject' },
+      body: t.Object({
+        /** Legacy name for subjectId. */
+        fragmentId: t.Optional(t.String()),
+        subjectId: t.Optional(t.Union([t.String(), t.Null()])),
+        kind: t.Optional(Kind),
+        guidance: t.Optional(t.String()),
+      }),
     })
 
     .post('/stories/:storyId/images/generate', async ({ params, body, set }) => {
       const requestLogger = logger.child({ storyId: params.storyId })
       try {
         const setup = await requireSetup(dataDir)
-        const passage = await getFragment(dataDir, params.storyId, body.fragmentId)
-        if (!passage) throw new Error('Passage not found')
+        const subjectId = body.subjectId !== undefined ? body.subjectId : body.fragmentId ?? null
+        const subject = subjectId ? await getFragment(dataDir, params.storyId, subjectId) : null
+        if (subjectId && !subject) throw new Error('Subject not found')
+        const kind = (body.kind ?? defaultKindFor(subject?.type)) as ImageKind
+        const mode = body.mode === 'freeform' ? 'freeform' : 'guided'
 
         let prompt = body.prompt?.trim() ?? ''
-        if (body.mode === 'freeform' && !prompt) {
+        if (mode === 'freeform' && !prompt) {
           set.status = 422
           return { error: 'Write a prompt first' }
         }
         if (!prompt) {
-          prompt = await writeIllustrationPrompt(dataDir, params.storyId, body.fragmentId, body.guidance)
+          if (!subject && !body.guidance?.trim()) {
+            set.status = 422
+            return { error: 'Choose a subject or give a direction' }
+          }
+          prompt = subject?.type === 'prose' && kind === 'scene'
+            ? await writeIllustrationPrompt(dataDir, params.storyId, subject.id, body.guidance)
+            : await writeImagePrompt(dataDir, params.storyId, { subjectId, kind, guidance: body.guidance })
         }
 
         // `prompt` is the brief the author sees and edits; `sentPrompt` is what
         // the model gets, with the house style at the story's chosen end.
         const styledPrompt = body.applyStyle === false ? prompt : await applyHouseStyle(dataDir, params.storyId, prompt)
         const styled = styledPrompt !== prompt
-        const refs = await pickReferences(dataDir, params.storyId, body.fragmentId, setup, body.referenceIds)
+        const refs = await pickReferences(dataDir, params.storyId, subjectId, setup, body.referenceIds)
         const sentPrompt = withReferenceNote(styledPrompt, refs)
 
         const count = Math.min(MAX_COUNT, Math.max(1, body.count ?? 1))
-        requestLogger.info('Generating illustrations', { fragmentId: body.fragmentId, mode: body.mode, count, modelId: setup.modelId })
+        requestLogger.info('Generating images', { subjectId, kind, mode, count, modelId: setup.modelId })
         const result = await generateImages({
           provider: setup.provider,
           modelId: setup.modelId,
@@ -205,25 +237,106 @@ export function imageRoutes(dataDir: string) {
           aspectRatio: body.aspectRatio,
           ...(refs.length > 0 ? { references: refs.map((r) => r.url) } : {}),
         })
-        return { prompt, sentPrompt, styled, referenceIds: refs.map((r) => r.id), modelId: setup.modelId, ...result }
+        const batch = await saveDraftBatch(dataDir, params.storyId, {
+          subjectId,
+          kind,
+          mode,
+          prompt,
+          sentPrompt,
+          styled,
+          applyStyle: body.applyStyle !== false,
+          ...(body.guidance?.trim() ? { guidance: body.guidance.trim() } : {}),
+          modelId: setup.modelId,
+          ...(body.aspectRatio ? { aspectRatio: body.aspectRatio } : {}),
+          count,
+          referenceIds: refs.map((r) => r.id),
+          ...(result.cost !== undefined ? { cost: result.cost } : {}),
+        }, result.images)
+        return { batch, prompt, sentPrompt, styled, referenceIds: batch.referenceIds, modelId: setup.modelId }
       } catch (err) {
-        requestLogger.warn('Illustration failed', { error: err instanceof Error ? err.message : String(err) })
+        requestLogger.warn('Image generation failed', { error: err instanceof Error ? err.message : String(err) })
         return fail(set, err)
       }
     }, {
-      detail: { summary: 'Generate candidate illustrations for a passage' },
+      detail: { summary: 'Generate draft images for a subject (or none) and save them as drafts' },
       body: t.Object({
-        fragmentId: t.String(),
+        /** Legacy name for subjectId. */
+        fragmentId: t.Optional(t.String()),
+        subjectId: t.Optional(t.Union([t.String(), t.Null()])),
+        kind: t.Optional(Kind),
         mode: Mode,
         guidance: t.Optional(t.String()),
         prompt: t.Optional(t.String()),
         applyStyle: t.Optional(t.Boolean()),
-        /** Image fragment ids. Omit for the passage's defaults; [] for none. */
+        /** Image fragment ids. Omit for the subject's defaults; [] for none. */
         referenceIds: t.Optional(t.Array(t.String(), { maxItems: 16 })),
         count: t.Optional(t.Integer({ minimum: 1, maximum: MAX_COUNT })),
         aspectRatio: t.Optional(t.String()),
       }),
     })
+
+    .get('/stories/:storyId/images/drafts', async ({ params }) => ({
+      batches: await listDraftBatches(dataDir, params.storyId),
+    }), { detail: { summary: 'List unkept and kept image drafts, newest first' } })
+
+    .get('/stories/:storyId/images/drafts/:batchId/:key', async ({ params, set }) => {
+      const image = await readDraftImage(dataDir, params.storyId, params.batchId, params.key)
+      if (!image) {
+        set.status = 404
+        return { error: 'Draft not found' }
+      }
+      return new Response(Buffer.from(image.bytes), {
+        headers: { 'Content-Type': image.mediaType, 'Cache-Control': 'private, max-age=31536000, immutable' },
+      })
+    }, { detail: { summary: 'One draft image' } })
+
+    .post('/stories/:storyId/images/drafts/:batchId/:key/keep', async ({ params, body, set }) => {
+      try {
+        const batch = await getDraftBatch(dataDir, params.storyId, params.batchId)
+        const image = await readDraftImage(dataDir, params.storyId, params.batchId, params.key)
+        if (!batch || !image) {
+          set.status = 404
+          return { error: 'Draft not found' }
+        }
+        const attachTo = body.attachTo !== undefined ? body.attachTo : batch.subjectId
+        const kept = await keepImage(dataDir, params.storyId, image.dataUrl, {
+          prompt: batch.sentPrompt || batch.prompt,
+          modelId: batch.modelId,
+          mode: batch.mode,
+          kind: batch.kind,
+          aspectRatio: batch.aspectRatio,
+          guidance: batch.guidance,
+          referenceIds: batch.referenceIds,
+          subjectId: batch.subjectId,
+          attachTo,
+          cover: body.cover,
+        })
+        const updated = await markDraftKept(dataDir, params.storyId, params.batchId, params.key, {
+          fragmentId: kept.image.id,
+          ...(kept.target ? { attachedTo: kept.target.id } : {}),
+        })
+        return { image: kept.image, target: kept.target, batch: updated }
+      } catch (err) {
+        const message = err instanceof Error ? err.message : String(err)
+        set.status = /not found/i.test(message) ? 404 : 422
+        return { error: message }
+      }
+    }, {
+      detail: { summary: 'Keep a draft: save it as an image fragment, linked to its subject, another fragment, or nothing' },
+      body: t.Object({
+        /** Fragment to link it to. Omit for the draft's subject; null for Media only. */
+        attachTo: t.Optional(t.Union([t.String(), t.Null()])),
+        cover: t.Optional(t.Boolean()),
+      }),
+    })
+
+    .delete('/stories/:storyId/images/drafts/:batchId', async ({ params, set }) => {
+      if (!(await deleteDraftBatch(dataDir, params.storyId, params.batchId))) {
+        set.status = 404
+        return { error: 'Draft not found' }
+      }
+      return { ok: true }
+    }, { detail: { summary: 'Discard a draft batch and its images' } })
 
     .post('/stories/:storyId/images/attach', async ({ params, body, set }) => {
       try {
