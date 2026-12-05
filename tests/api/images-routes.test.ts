@@ -281,6 +281,30 @@ describe('image routes', () => {
       expect(img.headers.get('content-type')).toBe('image/png')
     })
 
+    it('reuses the last guided brief when nothing changed, and rebriefs when something did', async () => {
+      writeImagePromptMock.mockResolvedValueOnce('Brief one.').mockResolvedValueOnce('Brief two.').mockResolvedValueOnce('Brief three.')
+      const first = await (await draw({ subjectId: 'ch-mara', kind: 'portrait', mode: 'guided', guidance: 'rain' })).json()
+      const again = await (await draw({ subjectId: 'ch-mara', kind: 'portrait', mode: 'guided', guidance: ' rain ' })).json()
+      expect(first.prompt).toBe('Brief one.')
+      expect(again.prompt).toBe('Brief one.')
+      expect(writeImagePromptMock).toHaveBeenCalledTimes(1)
+
+      // different direction → new brief
+      const other = await (await draw({ subjectId: 'ch-mara', kind: 'portrait', mode: 'guided', guidance: 'sun' })).json()
+      expect(other.prompt).toBe('Brief two.')
+
+      // subject edited after the brief → new brief
+      const mara = (await getFragment(dataDir, storyId, 'ch-mara'))!
+      await new Promise((r) => setTimeout(r, 5))
+      await call(`/stories/${storyId}/fragments/ch-mara`, {
+        method: 'PUT',
+        body: JSON.stringify({ name: mara.name, description: mara.description, content: 'Short, red hair.' }),
+      })
+      const edited = await (await draw({ subjectId: 'ch-mara', kind: 'portrait', mode: 'guided', guidance: 'rain' })).json()
+      expect(edited.prompt).toBe('Brief three.')
+      expect(writeImagePromptMock).toHaveBeenCalledTimes(3)
+    })
+
     it('defaults the kind from the subject type', async () => {
       writeImagePromptMock.mockResolvedValue('A portrait.')
       const { batch } = await (await draw({ subjectId: 'ch-mara', mode: 'guided' })).json()

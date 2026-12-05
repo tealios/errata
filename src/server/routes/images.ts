@@ -1,3 +1,4 @@
+import { briefKey, getCachedBrief, saveBrief } from '../images/briefs'
 import { Elysia, t } from 'elysia'
 import { getGlobalConfig, updateImageGenerationConfig } from '../config/storage'
 import type { GlobalConfig, ProviderConfig } from '../config/schema'
@@ -215,9 +216,16 @@ export function imageRoutes(dataDir: string) {
             set.status = 422
             return { error: 'Choose a subject or give a direction' }
           }
-          prompt = subject?.type === 'prose' && kind === 'scene'
-            ? await writeIllustrationPrompt(dataDir, params.storyId, subject.id, body.guidance)
-            : await writeImagePrompt(dataDir, params.storyId, { subjectId, kind, guidance: body.guidance })
+          // Nothing changed since the last brief (same subject, kind, direction;
+          // subject not edited since) → draw from that brief again.
+          const key = briefKey(subjectId, kind, body.guidance)
+          prompt = await getCachedBrief(dataDir, params.storyId, key, subject?.updatedAt ?? null) ?? ''
+          if (!prompt) {
+            prompt = subject?.type === 'prose' && kind === 'scene'
+              ? await writeIllustrationPrompt(dataDir, params.storyId, subject.id, body.guidance)
+              : await writeImagePrompt(dataDir, params.storyId, { subjectId, kind, guidance: body.guidance })
+            await saveBrief(dataDir, params.storyId, key, prompt)
+          }
         }
 
         // `prompt` is the brief the author sees and edits; `sentPrompt` is what
