@@ -4,6 +4,7 @@ import { api, type ImageModelInfo, type StoryMeta } from '@/lib/api'
 import { useImageGenerationStatus } from '@/lib/illustrate'
 import { framesFor } from '@/components/illustration/parts'
 import { formatImagePrice } from '@/lib/image-price'
+import { StoryReferencesCard } from '@/components/illustration/references'
 import { ModelCombobox, type ModelOption } from './ModelCombobox'
 import { SectionHeading, SettingsCard, SettingRow, SegmentedControl, SettingsSelect } from './primitives'
 
@@ -138,6 +139,14 @@ export function ImageGenerationSettings({
         </p>
 
         <HouseStyle story={story} />
+
+        <SettingsCard>
+          <StoryReferencesCard
+            story={story}
+            maxReferences={status.config.modelId && model ? model.maxReferences ?? 0 : null}
+            modelName={model?.name ?? null}
+          />
+        </SettingsCard>
       </div>
     </div>
   )

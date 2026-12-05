@@ -30,6 +30,8 @@ export interface ProofBatch {
   sentPrompt?: string
   applyStyle: boolean
   styled?: boolean
+  /** Requested reference ids; after the run, the ones actually sent. */
+  referenceIds?: string[]
   guidance?: string
   aspectRatio?: string
   modelId?: string
@@ -131,13 +133,14 @@ function updateBatch(fragmentId: string, batchId: string, patch: (b: ProofBatch)
 export async function runProofBatch(
   storyId: string,
   fragmentId: string,
-  req: { mode: SheetMode; guidance?: string; prompt?: string; count: number; aspectRatio?: string; applyStyle?: boolean },
+  req: { mode: SheetMode; guidance?: string; prompt?: string; count: number; aspectRatio?: string; applyStyle?: boolean; referenceIds?: string[] },
 ) {
   const batch: ProofBatch = {
     id: nextId('batch'),
     mode: req.mode,
     prompt: req.prompt ?? '',
     applyStyle: req.applyStyle !== false,
+    referenceIds: req.referenceIds,
     guidance: req.guidance,
     aspectRatio: req.aspectRatio,
     count: req.count,
@@ -153,6 +156,7 @@ export async function runProofBatch(
       guidance: req.guidance?.trim() || undefined,
       prompt: req.prompt?.trim() || undefined,
       applyStyle: req.applyStyle !== false,
+      referenceIds: req.referenceIds,
       count: req.count,
       aspectRatio: req.aspectRatio,
     })
@@ -162,6 +166,7 @@ export async function runProofBatch(
       prompt: res.prompt,
       sentPrompt: res.sentPrompt,
       styled: res.styled,
+      referenceIds: res.referenceIds,
       modelId: res.modelId,
       images: res.images.map((img) => ({ ...img, key: nextId('img') })),
     }))
@@ -203,6 +208,7 @@ export async function keepProof(
       modelId: batch.modelId,
       aspectRatio: batch.aspectRatio,
       guidance: batch.guidance,
+      referenceIds: batch.referenceIds,
     })
     mark({ keeping: false, keptAs: res.image.id })
     refreshStory(queryClient, storyId)

@@ -20,6 +20,11 @@ export function framesFor(modelRatios: string[] | undefined): string[] {
   return offered.length > 0 ? offered : modelRatios.slice(0, 6)
 }
 
+/** "Google: Nano Banana 2 Lite (Gemini 3.1 Flash Lite Image)" → "Nano Banana 2 Lite" */
+export function shortModelName(name: string): string {
+  return name.replace(/^[^:]{1,40}:\s*/, '').replace(/\s*\([^)]*\)\s*$/, '').trim() || name
+}
+
 // ── Guilloche rosette ──────────────────────────────────
 // The engraved rosette from a banknote's corner: the app's "work is
 // happening" ornament. Each ring is its own <svg> so the rotation animates a

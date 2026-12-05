@@ -1239,6 +1239,13 @@ return rules.map(r => r.content).join('\\n')`}</div>
               palette or era that every illustration shares. It goes at the start or the end of each prompt, in
               every mode, so the book keeps one look. Switch it off for a single run in the illustration sheet.
             </P>
+            <P>
+              <strong className="text-foreground/75">References</strong> are images sent along with the prompt, for
+              models that take them. Add the story's own (a palette card, a character sheet) under House style;
+              they go with every illustration. In the illustration sheet, characters named in the passage who
+              have an image attached are picked for you, and any fragment with an image can be added. Order
+              matters: when a model takes fewer, the first ones win.
+            </P>
           </>
         ),
       },

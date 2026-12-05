@@ -59,6 +59,8 @@ export interface StoryMeta {
     imageStyle?: string
     /** Where the house style goes in the prompt. Absent = end. */
     imageStylePlacement?: 'start' | 'end'
+    /** Image fragment ids sent as references with every illustration. */
+    imageReferences?: string[]
     disableThinking?: boolean
     expandThoughtsByDefault?: boolean
     /** erratanet provenance: installed-from pack and/or where this story is published. */

@@ -16,14 +16,11 @@ import {
   type ProofBatch,
   type SheetMode,
 } from '@/lib/illustrate'
-import { FrameGlyph, PassageQuote, Rosette, framesFor, ratioValue } from './parts'
+import { FrameGlyph, PassageQuote, Rosette, framesFor, ratioValue, shortModelName } from './parts'
+import { SheetReferences, useReferenceSelection } from './references'
 
 const MAX_COUNT = 4
 
-/** "Google: Nano Banana 2 Lite (Gemini 3.1 Flash Lite Image)" → "Nano Banana 2 Lite" */
-function shortModelName(name: string): string {
-  return name.replace(/^[^:]{1,40}:\s*/, '').replace(/\s*\([^)]*\)\s*$/, '').trim() || name
-}
 
 /**
  * Full-width illustration workspace for Guided and Freeform. The brief sits in
@@ -65,6 +62,8 @@ function SheetBody({ storyId, fragmentId, mode }: { storyId: string; fragmentId:
   const [useStyle, setUseStyle] = useState(true)
 
   const model = status?.model ?? null
+  const maxReferences = model?.maxReferences ?? 0
+  const refs = useReferenceSelection(storyId, fragmentId, maxReferences)
   const frames = useMemo(() => framesFor(model?.aspectRatios), [model])
   const [guidance, setGuidance] = useState('')
   const [prompt, setPrompt] = useState('')
@@ -92,6 +91,7 @@ function SheetBody({ storyId, fragmentId, mode }: { storyId: string; fragmentId:
       guidance: mode === 'guided' ? guidance : undefined,
       prompt: mode === 'freeform' ? prompt : undefined,
       applyStyle: useStyle,
+      referenceIds: maxReferences > 0 ? refs.ids ?? undefined : undefined,
       count,
       aspectRatio: aspect,
     })
@@ -125,6 +125,7 @@ function SheetBody({ storyId, fragmentId, mode }: { storyId: string; fragmentId:
       prompt: batch.prompt || undefined,
       guidance: batch.guidance,
       applyStyle: batch.applyStyle,
+      referenceIds: batch.referenceIds,
       count: batch.count,
       aspectRatio: batch.aspectRatio,
     })
@@ -226,6 +227,16 @@ function SheetBody({ storyId, fragmentId, mode }: { storyId: string; fragmentId:
             onToggle={setUseStyle}
             onEdit={() => { closeIllustrationSheet(); openSettingsAt('set-images') }}
           />
+
+          {maxReferences > 0 && (
+            <SheetReferences
+              catalog={refs.catalog}
+              loading={refs.loading}
+              ids={refs.ids ?? []}
+              onChange={refs.setIds}
+              max={maxReferences}
+            />
+          )}
 
           {/* Frame + count */}
           <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-4">
@@ -467,6 +478,11 @@ function ProofBatchView({
               {batch.prompt}
               {batch.styled && (
                 <span className="ml-1.5 whitespace-nowrap font-sans text-[0.625rem] not-italic text-muted-foreground/70">+ house style</span>
+              )}
+              {batch.status === 'done' && !!batch.referenceIds?.length && (
+                <span className="ml-1.5 whitespace-nowrap font-sans text-[0.625rem] not-italic text-muted-foreground/70">
+                  + {batch.referenceIds.length} {batch.referenceIds.length === 1 ? 'reference' : 'references'}
+                </span>
               )}
             </button>
           )}

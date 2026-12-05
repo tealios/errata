@@ -1,5 +1,5 @@
 import { apiFetch } from './client'
-import type { Fragment } from './types'
+import type { Fragment, StoryMeta } from './types'
 
 export type IllustrationMode = 'auto' | 'guided' | 'freeform'
 
@@ -13,6 +13,30 @@ export interface ImageModelInfo {
   created?: number
   /** Output-image price, in the unit OpenRouter bills it. */
   price?: ImagePrice
+  /** Most reference images one request may carry; 0 = none. */
+  maxReferences: number
+}
+
+export interface ReferenceImage {
+  id: string
+  name: string
+  url: string
+}
+
+export interface ReferenceSource {
+  fragmentId: string
+  name: string
+  type: string
+  images: ReferenceImage[]
+}
+
+export interface ReferenceCatalog {
+  /** The story's own references, in saved order. */
+  story: ReferenceImage[]
+  /** Image ids to pre-select for the passage: portraits of characters in it. */
+  suggested: string[]
+  /** Fragments with usable images, characters first. */
+  sources: ReferenceSource[]
 }
 
 export interface ImagePrice {
@@ -49,6 +73,8 @@ export interface GenerateIllustrationsResult {
   sentPrompt: string
   /** Whether the house style was added. */
   styled: boolean
+  /** Image ids actually sent as references. */
+  referenceIds: string[]
   modelId: string
   images: GeneratedImage[]
   cost?: number
@@ -60,6 +86,13 @@ export const images = {
     apiFetch<ImageGenerationConfig>('/config/image-generation', { method: 'PUT', body: JSON.stringify(patch) }),
   models: (providerId: string) =>
     apiFetch<{ models: ImageModelInfo[]; error?: string }>(`/config/image-generation/models?providerId=${encodeURIComponent(providerId)}`),
+  references: (storyId: string, fragmentId?: string) =>
+    apiFetch<ReferenceCatalog>(`/stories/${storyId}/images/references${fragmentId ? `?fragmentId=${encodeURIComponent(fragmentId)}` : ''}`),
+  uploadReference: (storyId: string, body: { dataUrl: string; name?: string }) =>
+    apiFetch<{ image: Fragment; settings: StoryMeta['settings'] }>(`/stories/${storyId}/images/references`, {
+      method: 'POST',
+      body: JSON.stringify(body),
+    }),
   draftPrompt: (storyId: string, fragmentId: string, guidance?: string) =>
     apiFetch<{ prompt: string }>(`/stories/${storyId}/images/prompt`, {
       method: 'POST',
@@ -72,6 +105,8 @@ export const images = {
     prompt?: string
     /** false skips the story's house style for this run. */
     applyStyle?: boolean
+    /** Image fragment ids. Omit for the passage's defaults; [] for none. */
+    referenceIds?: string[]
     count?: number
     aspectRatio?: string
   }) =>
@@ -87,6 +122,7 @@ export const images = {
     modelId?: string
     aspectRatio?: string
     guidance?: string
+    referenceIds?: string[]
   }) =>
     apiFetch<{ image: Fragment; passage: Fragment }>(`/stories/${storyId}/images/attach`, {
       method: 'POST',

@@ -29,6 +29,7 @@ export const settings = {
     guidedSuggestPrompt?: string
     imageStyle?: string
     imageStylePlacement?: 'start' | 'end'
+    imageReferences?: string[]
     disableThinking?: boolean
     expandThoughtsByDefault?: boolean
   }) =>
