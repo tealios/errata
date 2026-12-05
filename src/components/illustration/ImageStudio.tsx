@@ -142,7 +142,16 @@ function StudioBody({
 
   const [guidance, setGuidance] = useState('')
   const [prompt, setPrompt] = useState('')
-  const [count, setCount] = useState<number>(() => status?.config.defaultCount ?? 2)
+  const [count, setCountState] = useState<number>(() => status?.config.defaultCount ?? 1)
+  // The pick sticks: it becomes the default for every later run, here and in Settings.
+  const setCount = (n: number) => {
+    setCountState(n)
+    if (n === status?.config.defaultCount) return
+    queryClient.setQueryData<typeof status>(['image-generation-status'], (prev) =>
+      prev ? { ...prev, config: { ...prev.config, defaultCount: n } } : prev)
+    void api.images.updateConfig({ defaultCount: n })
+      .finally(() => queryClient.invalidateQueries({ queryKey: ['image-generation-status'] }))
+  }
   const [aspect, setAspect] = useState<string>(() => status?.config.defaultAspectRatio ?? '16:9')
   const [aspectTouched, setAspectTouched] = useState(false)
   const [useStyle, setUseStyle] = useState(true)

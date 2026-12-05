@@ -122,9 +122,9 @@ export const ImageGenerationConfigSchema = z
     /** Frame the panel starts on, e.g. "16:9". */
     defaultAspectRatio: z.string().default('16:9'),
     /** How many candidates Guided/Freeform make per run. */
-    defaultCount: z.int().min(1).max(4).default(2),
+    defaultCount: z.int().min(1).max(4).default(1),
   })
-  .default({ providerId: null, modelId: null, defaultAspectRatio: '16:9', defaultCount: 2 })
+  .default({ providerId: null, modelId: null, defaultAspectRatio: '16:9', defaultCount: 1 })
 
 export type ImageGenerationConfig = z.infer<typeof ImageGenerationConfigSchema>
 
