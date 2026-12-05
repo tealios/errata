@@ -66,7 +66,7 @@ export const fragments = {
   archive: (storyId: string, fragmentId: string) =>
     apiFetch<Fragment>(`/stories/${storyId}/fragments/${fragmentId}/archive`, { method: 'POST' }),
   restore: (storyId: string, fragmentId: string) =>
-    apiFetch<Fragment>(`/stories/${storyId}/fragments/${fragmentId}/restore`, { method: 'POST' }),
+    apiFetch<Fragment & { restoredTo?: 'in-chain' | 'variant' | 'original' | 'end' }>(`/stories/${storyId}/fragments/${fragmentId}/restore`, { method: 'POST' }),
   listArchived: async (storyId: string) => {
     const all = await apiFetch<Fragment[]>(`/stories/${storyId}/fragments?includeArchived=true`)
     return all.filter((f) => f.archived)

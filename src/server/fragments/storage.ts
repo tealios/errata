@@ -179,12 +179,14 @@ export async function listFragments(
 export async function archiveFragment(
   dataDir: string,
   storyId: string,
-  fragmentId: string
+  fragmentId: string,
+  metaPatch?: Record<string, unknown>,
 ): Promise<Fragment | null> {
   const fragment = await getFragment(dataDir, storyId, fragmentId)
   if (!fragment) return null
   const updated: Fragment = {
     ...fragment,
+    ...(metaPatch ? { meta: { ...fragment.meta, ...metaPatch } } : {}),
     archived: true,
     updatedAt: new Date().toISOString(),
   }
@@ -199,8 +201,11 @@ export async function restoreFragment(
 ): Promise<Fragment | null> {
   const fragment = await getFragment(dataDir, storyId, fragmentId)
   if (!fragment) return null
+  // Drop where-it-was bookkeeping; it only means something while archived.
+  const { removedFrom: _removedFrom, ...meta } = fragment.meta ?? {}
   const updated: Fragment = {
     ...fragment,
+    meta,
     archived: false,
     updatedAt: new Date().toISOString(),
   }

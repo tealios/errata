@@ -21,6 +21,7 @@ import {
   getBackRefs,
 } from '../fragments/associations'
 import { generateFragmentId } from '@/lib/fragment-ids'
+import { restoreProseToChain, readRemovedFrom } from '../fragments/prose-chain'
 import { registry } from '../fragments/registry'
 import { reanalyzeAfterProseChange } from '../librarian/reanalyze'
 import { createLogger } from '../logging'
@@ -297,10 +298,19 @@ export function fragmentRoutes(dataDir: string) {
     }, { detail: { summary: 'Archive a fragment' } })
 
     .post('/stories/:storyId/fragments/:fragmentId/restore', async ({ params, set }) => {
+      const before = await getFragment(dataDir, params.storyId, params.fragmentId)
       const result = await restoreFragment(dataDir, params.storyId, params.fragmentId)
-      if (!result) {
+      if (!before || !result) {
         set.status = 404
         return { error: 'Fragment not found' }
+      }
+      // A passage only exists to the reader while it sits in the prose chain —
+      // put it back where it was rather than leaving it restored-but-invisible.
+      if (result.type === 'prose') {
+        const restoredTo = await restoreProseToChain(
+          dataDir, params.storyId, result.id, readRemovedFrom(before.meta),
+        )
+        return { ...result, restoredTo }
       }
       return result
     }, { detail: { summary: 'Restore an archived fragment' } })

@@ -10,7 +10,7 @@ import {
   insertProseSection,
   getProseChain,
   switchActiveProse,
-  removeProseSection,
+  removeProseSectionWithContext,
   reorderProseSections,
 } from '../fragments/prose-chain'
 import { generateFragmentId } from '@/lib/fragment-ids'
@@ -120,12 +120,13 @@ export function proseChainRoutes(dataDir: string) {
       }
 
       try {
-        const fragmentIds = await removeProseSection(dataDir, params.storyId, sectionIndex)
-        // Archive all fragments that were in the section
+        const removedFrom = await removeProseSectionWithContext(dataDir, params.storyId, sectionIndex)
+        // Archive all fragments that were in the section, remembering where it sat
+        // so restoring from the archive can put it back.
         const archivedFragmentIds: string[] = []
-        for (const fid of fragmentIds) {
+        for (const fid of removedFrom.siblings) {
           try {
-            await archiveFragment(dataDir, params.storyId, fid)
+            await archiveFragment(dataDir, params.storyId, fid, { removedFrom })
             archivedFragmentIds.push(fid)
           } catch {
             // Fragment may already be archived or deleted

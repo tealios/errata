@@ -265,3 +265,97 @@ export async function findSectionIndex(
     entry.proseFragments.includes(fragmentId)
   )
 }
+
+/**
+ * Where a passage sat before its section was removed — stamped onto each
+ * archived fragment's `meta.removedFrom` so restoring it can put it back.
+ */
+export interface RemovedFromChain {
+  /** Every variant that was in the removed section. */
+  siblings: string[]
+  /** The variant that was showing. */
+  active: string
+  /** Active fragment of the section before it (null when it was the first). */
+  after: string | null
+}
+
+/**
+ * Remove a section, returning its fragment ids plus where it sat.
+ */
+export async function removeProseSectionWithContext(
+  dataDir: string,
+  storyId: string,
+  sectionIndex: number,
+): Promise<RemovedFromChain> {
+  return withKeyLock(lockKey(storyId), async () => {
+    const chain = await getProseChain(dataDir, storyId)
+    if (!chain) throw new Error(`No prose chain found for story ${storyId}`)
+    if (sectionIndex < 0 || sectionIndex >= chain.entries.length) {
+      throw new Error(`Invalid section index ${sectionIndex}`)
+    }
+    const after = sectionIndex > 0 ? chain.entries[sectionIndex - 1].active : null
+    const removed = chain.entries.splice(sectionIndex, 1)[0]
+    await saveProseChain(dataDir, storyId, chain)
+    return { siblings: [...removed.proseFragments], active: removed.active, after }
+  })
+}
+
+export type ChainRestorePlacement = 'in-chain' | 'variant' | 'original' | 'end'
+
+/**
+ * Put a restored prose fragment back into the chain.
+ * - Already in a section → nothing to do.
+ * - A sibling from the same removed section is already back → rejoin it as a variant.
+ * - Otherwise → new section right after the passage it used to follow
+ *   (start of the story when it was first; end when that anchor is gone or unknown).
+ */
+export async function restoreProseToChain(
+  dataDir: string,
+  storyId: string,
+  fragmentId: string,
+  removedFrom: RemovedFromChain | null,
+): Promise<ChainRestorePlacement> {
+  return withKeyLock(lockKey(storyId), async () => {
+    const chain = await getProseChain(dataDir, storyId)
+    if (!chain) {
+      await saveProseChain(dataDir, storyId, { entries: [{ proseFragments: [fragmentId], active: fragmentId }] })
+      return 'end'
+    }
+    if (chain.entries.some(e => e.proseFragments.includes(fragmentId))) return 'in-chain'
+
+    if (removedFrom) {
+      const siblingSection = chain.entries.find(e =>
+        e.proseFragments.some(id => removedFrom.siblings.includes(id)),
+      )
+      if (siblingSection) {
+        siblingSection.proseFragments.push(fragmentId)
+        if (removedFrom.active === fragmentId) siblingSection.active = fragmentId
+        await saveProseChain(dataDir, storyId, chain)
+        return 'variant'
+      }
+      const anchorIndex = removedFrom.after === null
+        ? -1
+        : chain.entries.findIndex(e => e.proseFragments.includes(removedFrom.after!))
+      if (removedFrom.after === null || anchorIndex >= 0) {
+        chain.entries.splice(anchorIndex + 1, 0, { proseFragments: [fragmentId], active: fragmentId })
+        await saveProseChain(dataDir, storyId, chain)
+        return 'original'
+      }
+    }
+
+    chain.entries.push({ proseFragments: [fragmentId], active: fragmentId })
+    await saveProseChain(dataDir, storyId, chain)
+    return 'end'
+  })
+}
+
+/** Read `meta.removedFrom` defensively. */
+export function readRemovedFrom(meta: Record<string, unknown> | undefined): RemovedFromChain | null {
+  const r = meta?.removedFrom as Partial<RemovedFromChain> | undefined
+  if (!r || !Array.isArray(r.siblings) || typeof r.active !== 'string') return null
+  return {
+    siblings: r.siblings.filter((s): s is string => typeof s === 'string'),
+    active: r.active,
+    after: typeof r.after === 'string' ? r.after : null,
+  }
+}
