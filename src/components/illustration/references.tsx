@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Check, ChevronDown, ChevronLeft, ImageUp, Loader2, Plus, X } from 'lucide-react'
+import { Check, ChevronDown, ChevronLeft, ChevronRight, ImageUp, Loader2, Plus, Search, X } from 'lucide-react'
 import { api, type ReferenceCatalog, type StoryMeta } from '@/lib/api'
 import { readImageUrl } from '@/lib/fragment-visuals'
 import { ACCEPTED_IMAGE_TYPES, imageFilesFrom, prepareImage } from '@/lib/image-attachments'
@@ -108,14 +108,6 @@ export function SheetReferences({
     else if (!full) onChange([...ids, id])
   }
 
-  const groups = useMemo(() => {
-    if (!catalog) return []
-    const out: Array<{ key: string; name: string; kind?: string; images: Array<{ id: string; url: string; name: string }> }> = []
-    if (catalog.story.length > 0) out.push({ key: 'story', name: 'Story references', images: catalog.story })
-    for (const s of catalog.sources) out.push({ key: s.fragmentId, name: s.name, kind: s.type, images: s.images })
-    return out
-  }, [catalog])
-
   return (
     <div className="space-y-2" data-component-id="illustration-references">
       <div className="flex items-baseline justify-between gap-3">
@@ -139,7 +131,7 @@ export function SheetReferences({
           <Loader2 className="size-3 animate-spin motion-reduce:animate-none" /> Finding images in the story…
         </p>
       ) : ids.length > 0 ? (
-        <ol className="grid grid-cols-[repeat(auto-fill,minmax(3.75rem,1fr))] gap-2" aria-label="Reference images, in the order sent">
+        <ol className="grid grid-cols-[repeat(auto-fill,minmax(3rem,1fr))] gap-1.5" aria-label="Reference images, in the order sent">
           {ids.map((id, i) => {
             const ref = labels.get(id)
             if (!ref) return null
@@ -179,49 +171,172 @@ export function SheetReferences({
             {open ? 'Done choosing' : 'Choose from the story'}
           </button>
 
-          {open && (
-            <div className="mt-2 max-h-72 space-y-3 overflow-y-auto overscroll-contain rounded-md border border-border/40 p-3">
-              {full && (
-                <p className="text-[0.625rem] text-muted-foreground">This model takes {max}. Remove one to swap it.</p>
-              )}
-              {groups.map((g) => (
-                <section key={g.key} aria-label={g.name}>
-                  <h4 className="mb-1.5 flex items-baseline gap-2">
-                    <span className="truncate font-display text-[0.9375rem] leading-tight text-foreground/85">{g.name}</span>
-                    {g.kind && <span className="shrink-0 text-[0.625rem] text-muted-foreground">{g.kind}</span>}
-                  </h4>
-                  <div className="flex flex-wrap gap-1.5">
-                    {g.images.map((img) => {
-                      const on = ids.includes(img.id)
-                      return (
-                        <button
-                          key={img.id}
-                          type="button"
-                          aria-pressed={on}
-                          disabled={!on && full}
-                          onClick={() => toggle(img.id)}
-                          title={img.name}
-                          className={cn(
-                            'relative size-14 rounded-[6px] p-0.5 transition-[box-shadow,opacity] disabled:opacity-35',
-                            on ? 'ring-2 ring-primary/70' : 'ring-1 ring-transparent hover:ring-border',
-                          )}
-                        >
-                          <Print url={img.url} name={img.name} className="ring-0" />
-                          {on && (
-                            <span className="absolute bottom-1 right-1 rounded-full bg-primary p-0.5 text-primary-foreground shadow-sm shadow-black/20">
-                              <Check className="size-2.5" strokeWidth={3} />
-                            </span>
-                          )}
-                        </button>
-                      )
-                    })}
-                  </div>
-                </section>
-              ))}
-            </div>
+          {open && catalog && (
+            <ReferenceChooser catalog={catalog} ids={ids} full={full} max={max} onToggle={toggle} />
           )}
         </div>
       )}
+    </div>
+  )
+}
+
+const TYPE_SECTIONS: Record<string, string> = {
+  character: 'Characters',
+  knowledge: 'Places & lore',
+  guideline: 'Guidelines',
+  prose: 'Passages',
+  image: 'Media',
+}
+
+function sectionLabel(type: string) {
+  return TYPE_SECTIONS[type] ?? `${type.charAt(0).toUpperCase()}${type.slice(1)}s`
+}
+
+type ChooserRow = { key: string; name: string; images: Array<{ id: string; url: string; name: string }> }
+type ChooserSection = { key: string; label: string; rows: ChooserRow[] }
+
+/**
+ * Picking references from the whole story. Sectioned (in this passage, story
+ * references, then by kind), one compact row per fragment, searchable by name.
+ */
+function ReferenceChooser({
+  catalog,
+  ids,
+  full,
+  max,
+  onToggle,
+}: {
+  catalog: ReferenceCatalog
+  ids: string[]
+  full: boolean
+  max: number
+  onToggle: (id: string) => void
+}) {
+  const [query, setQuery] = useState('')
+  const sections = useMemo<ChooserSection[]>(() => {
+    const suggested = new Set(catalog.suggested)
+    const inPassage: ChooserRow[] = []
+    const byType = new Map<string, ChooserRow[]>()
+    for (const src of catalog.sources) {
+      const row = { key: src.fragmentId, name: src.name, images: src.images }
+      if (src.images.some((img) => suggested.has(img.id))) inPassage.push(row)
+      else {
+        const list = byType.get(src.type) ?? []
+        list.push(row)
+        byType.set(src.type, list)
+      }
+    }
+    const out: ChooserSection[] = []
+    if (inPassage.length) out.push({ key: 'passage', label: 'In this passage', rows: inPassage })
+    if (catalog.story.length) out.push({ key: 'story', label: 'Story references', rows: [{ key: 'story', name: STORY_LABEL, images: catalog.story }] })
+    const typeOrder = (t: string) => (t === 'character' ? 0 : t === 'knowledge' ? 1 : 2)
+    for (const [type, rows] of [...byType.entries()].sort(([a], [b]) => typeOrder(a) - typeOrder(b) || a.localeCompare(b))) {
+      out.push({ key: `type:${type}`, label: sectionLabel(type), rows: rows.sort((a, b) => a.name.localeCompare(b.name)) })
+    }
+    return out
+  }, [catalog])
+
+  const totalRows = sections.reduce((n, sec) => n + sec.rows.length, 0)
+  // Small catalogs open flat; big ones start with only the near-at-hand sections open.
+  const [openKeys, setOpenKeys] = useState<Set<string>>(() => new Set(
+    totalRows <= 8 ? sections.map((sec) => sec.key) : sections.filter((sec) => sec.key === 'passage' || sec.key === 'story').map((sec) => sec.key),
+  ))
+
+  const q = query.trim().toLowerCase()
+  const visible = q
+    ? sections
+        .map((sec) => ({ ...sec, rows: sec.rows.filter((r) => r.name.toLowerCase().includes(q)) }))
+        .filter((sec) => sec.rows.length > 0)
+    : sections
+
+  const flip = (key: string) => setOpenKeys((prev) => {
+    const next = new Set(prev)
+    if (next.has(key)) next.delete(key)
+    else next.add(key)
+    return next
+  })
+
+  return (
+    <div className="mt-2 overflow-hidden rounded-md border border-border/40" data-component-id="illustration-reference-chooser">
+      {totalRows > 4 && (
+        <div className="relative border-b border-border/30">
+          <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3 -translate-y-1/2 text-muted-foreground/60" />
+          <input
+            type="search"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder={`Find among ${totalRows}…`}
+            aria-label="Find a reference"
+            className="h-8 w-full bg-transparent pl-7 pr-2.5 text-[0.75rem] placeholder:text-muted-foreground/60 focus:outline-none"
+          />
+        </div>
+      )}
+      {full && (
+        <p className="border-b border-border/30 px-2.5 py-1.5 text-[0.625rem] text-muted-foreground">
+          This model takes {max}. Remove one to swap it.
+        </p>
+      )}
+      <div className="max-h-72 overflow-y-auto overscroll-contain">
+        {visible.length === 0 && (
+          <p className="px-2.5 py-3 font-display text-[0.8125rem] italic text-muted-foreground">Nothing by that name.</p>
+        )}
+        {visible.map((sec) => {
+          const expanded = !!q || openKeys.has(sec.key)
+          const picked = sec.rows.reduce((n, r) => n + r.images.filter((img) => ids.includes(img.id)).length, 0)
+          return (
+            <section key={sec.key} className="border-b border-border/25 last:border-b-0">
+              <button
+                type="button"
+                onClick={() => flip(sec.key)}
+                aria-expanded={expanded}
+                disabled={!!q}
+                className="sticky top-0 z-10 flex w-full items-center gap-1.5 bg-background/95 px-2.5 py-1.5 text-left backdrop-blur-sm transition-colors hover:bg-accent/40 disabled:hover:bg-background/95"
+              >
+                <ChevronRight className={cn('size-3 text-muted-foreground transition-transform duration-150 motion-reduce:transition-none', expanded && 'rotate-90')} />
+                <span className="font-display text-[0.875rem] leading-tight text-foreground/85">{sec.label}</span>
+                <span className="text-[0.625rem] tabular-nums text-muted-foreground">{sec.rows.length}</span>
+                {picked > 0 && <span className="ml-auto text-[0.625rem] tabular-nums text-primary/80">{picked} chosen</span>}
+              </button>
+              {expanded && (
+                <ul className="pb-1">
+                  {sec.rows.map((row) => (
+                    <li key={row.key} className="flex items-center gap-2 px-2.5 py-1">
+                      <span className="w-24 shrink-0 truncate text-[0.6875rem] text-foreground/80" title={row.name}>{row.name}</span>
+                      <div className="flex min-w-0 flex-1 gap-1 overflow-x-auto">
+                        {row.images.map((img) => {
+                          const on = ids.includes(img.id)
+                          return (
+                            <button
+                              key={img.id}
+                              type="button"
+                              aria-pressed={on}
+                              disabled={!on && full}
+                              onClick={() => onToggle(img.id)}
+                              title={img.name}
+                              aria-label={`${on ? 'Remove' : 'Use'} ${img.name}`}
+                              className={cn(
+                                'relative size-9 shrink-0 rounded-[5px] p-px transition-[box-shadow,opacity] disabled:opacity-35',
+                                on ? 'ring-2 ring-primary/70' : 'ring-1 ring-transparent hover:ring-border',
+                              )}
+                            >
+                              <Print url={img.url} name={img.name} className="rounded-[4px] ring-0" />
+                              {on && (
+                                <span className="absolute -bottom-0.5 -right-0.5 rounded-full bg-primary p-px text-primary-foreground shadow-sm shadow-black/20">
+                                  <Check className="size-2" strokeWidth={3} />
+                                </span>
+                              )}
+                            </button>
+                          )
+                        })}
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
+          )
+        })}
+      </div>
     </div>
   )
 }
