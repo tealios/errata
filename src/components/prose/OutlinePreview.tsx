@@ -3,7 +3,7 @@ import Markdown, { type Components } from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 
 /** Enough source to fill the clamped lines; the clamp does the visible cut. */
-const SOURCE_LIMIT = 400
+const SOURCE_LIMIT = 200
 
 const inline = (className?: string) =>
   ({ children }: { children?: ReactNode }) => <span className={className}>{children} </span>

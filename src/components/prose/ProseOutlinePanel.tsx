@@ -296,7 +296,7 @@ export function ProseOutlinePanel({
                             {fragment.description.slice(0, 50)}{fragment.description.length > 50 ? '...' : ''}
                           </span>
                         )}
-                        <span className={`block text-[0.6875rem] leading-snug font-prose line-clamp-3 ${
+                        <span className={`block text-[0.6875rem] leading-snug font-prose line-clamp-2 ${
                           isActive
                             ? 'text-foreground/80'
                             : 'text-muted-foreground group-hover/item:text-muted-foreground'
@@ -311,7 +311,7 @@ export function ProseOutlinePanel({
                             alt=""
                             loading="lazy"
                             decoding="async"
-                            className={`block size-10 rounded-sm object-cover ring-1 ring-border/40 transition-opacity ${
+                            className={`block size-8 rounded-sm object-cover ring-1 ring-border/40 transition-opacity ${
                               isActive ? 'opacity-100' : 'opacity-75 group-hover/item:opacity-100'
                             }`}
                             style={{ objectPosition: headerFocalPosition(cover.boundary) }}
