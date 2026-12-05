@@ -11,6 +11,14 @@ export interface ImageModelInfo {
   maxPerRequest: number
   supportsReferences: boolean
   created?: number
+  /** Output-image price, in the unit OpenRouter bills it. */
+  price?: ImagePrice
+}
+
+export interface ImagePrice {
+  unit: 'image' | 'megapixel' | 'token' | 'request' | (string & {})
+  from: number
+  to: number
 }
 
 export interface ImageGenerationConfig {

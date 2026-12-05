@@ -4,6 +4,7 @@ import { Loader2 } from 'lucide-react'
 import { api, type ImageModelInfo, type StoryMeta } from '@/lib/api'
 import { useImageGenerationStatus } from '@/lib/illustrate'
 import { framesFor } from '@/components/illustration/parts'
+import { formatImagePrice } from '@/lib/image-price'
 import { SectionHeading, SettingsCard, SettingRow, SegmentedControl, SettingsSelect } from './primitives'
 
 const REASON_COPY: Record<string, string> = {
@@ -269,7 +270,9 @@ function ImageModelPicker({
       />
       {!open && selected && (
         <p className="mt-1 truncate font-mono text-[0.625rem] text-muted-foreground">
-          {selected.id} · {selected.maxPerRequest > 1 ? `up to ${selected.maxPerRequest} per call` : 'one per call'}
+          {[selected.id, formatImagePrice(selected.price), selected.maxPerRequest > 1 ? `up to ${selected.maxPerRequest} per call` : 'one per call']
+            .filter(Boolean)
+            .join(' · ')}
         </p>
       )}
       {!open && error && <p className="mt-1 text-[0.6875rem] text-destructive">Couldn't load image models: {error}</p>}
@@ -305,7 +308,10 @@ function ImageModelPicker({
                 <span className="truncate text-[0.75rem] text-foreground/90">{m.name}</span>
                 {m.id === value && <span className="shrink-0 text-[0.625rem] text-primary">current</span>}
               </span>
-              <span className="block truncate font-mono text-[0.625rem] text-muted-foreground">{m.id}</span>
+              <span className="flex items-baseline justify-between gap-2 font-mono text-[0.625rem] text-muted-foreground">
+                <span className="truncate">{m.id}</span>
+                <span className="shrink-0 tabular-nums text-foreground/65">{formatImagePrice(m.price) ?? 'price unknown'}</span>
+              </span>
             </li>
           ))}
         </ul>

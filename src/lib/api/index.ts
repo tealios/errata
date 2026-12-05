@@ -28,6 +28,7 @@ export { images } from './images'
 export type {
   IllustrationMode,
   ImageModelInfo,
+  ImagePrice,
   ImageGenerationConfig,
   ImageGenerationStatus,
   GeneratedImage,
