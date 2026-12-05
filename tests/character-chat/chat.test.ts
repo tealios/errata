@@ -148,6 +148,22 @@ describe('character chat endpoints', () => {
     return res
   }
 
+  // Persistence runs after the stream ends, so poll instead of sleeping a fixed time.
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  async function waitForConversation(storyId: string, convId: string, ready: (c: any) => boolean) {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    let conv: any
+    for (let i = 0; i < 100; i++) {
+      const res = await app.fetch(
+        new Request(`http://localhost/api/stories/${storyId}/character-chat/conversations/${convId}`),
+      )
+      conv = await res.json()
+      if (ready(conv)) return conv
+      await new Promise((r) => setTimeout(r, 20))
+    }
+    return conv
+  }
+
   describe('conversation CRUD', () => {
     it('creates a conversation', async () => {
       const story = makeStory()
@@ -441,7 +457,7 @@ describe('character chat endpoints', () => {
 
       mockSimpleResponse()
 
-      await app.fetch(
+      const chatRes = await app.fetch(
         new Request(`http://localhost/api/stories/${story.id}/character-chat/conversations/${conv.id}/chat`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -450,14 +466,9 @@ describe('character chat endpoints', () => {
           }),
         }),
       )
+      await readNdjsonStream(chatRes)
 
-      // Wait for async persistence
-      await new Promise((r) => setTimeout(r, 100))
-
-      const getRes = await app.fetch(
-        new Request(`http://localhost/api/stories/${story.id}/character-chat/conversations/${conv.id}`),
-      )
-      const loaded = await getRes.json()
+      const loaded = await waitForConversation(story.id, conv.id, (c) => c.messages?.length === 2)
       expect(loaded.messages).toHaveLength(2)
       expect(loaded.messages[0].role).toBe('user')
       expect(loaded.messages[0].content).toBe('Hello Kael')
@@ -492,10 +503,7 @@ describe('character chat endpoints', () => {
         expect.objectContaining({ type: 'image', mediaType: 'image/png' }),
       ])
 
-      await new Promise((r) => setTimeout(r, 100))
-      const loaded = await (await app.fetch(
-        new Request(`http://localhost/api/stories/${story.id}/character-chat/conversations/${conv.id}`),
-      )).json()
+      const loaded = await waitForConversation(story.id, conv.id, (c) => c.messages?.length >= 1)
       expect(loaded.messages[0].images).toEqual([att.id])
     })
   })
