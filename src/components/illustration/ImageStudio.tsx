@@ -81,16 +81,16 @@ export function ImageStudio({ storyId }: { storyId: string }) {
 
       {statusLoading ? null : !status?.available ? (
         <div className="flex flex-1 flex-col items-center justify-center gap-2 px-8 text-center">
-          <p className="font-display text-2xl italic text-foreground/70">No illustrator yet.</p>
+          <p className="font-display text-2xl italic text-foreground/70">Image generation is off.</p>
           <p className="max-w-sm text-[0.8125rem] leading-snug text-muted-foreground">
-            Choose an OpenRouter provider and an image model, and this is where you'll draw your cast and their world.
+            It needs an OpenRouter provider and an image model.
           </p>
           <button
             type="button"
             onClick={() => openSettingsAt('set-images')}
             className="mt-2 rounded-md bg-primary px-4 py-2 text-[0.8125rem] font-medium text-primary-foreground shadow-sm shadow-black/10 hover:bg-primary/90"
           >
-            Set up image generation
+            Open settings
           </button>
         </div>
       ) : (
