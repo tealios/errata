@@ -500,10 +500,10 @@ export function FragmentEditor({
                   data-component-id={fragmentComponentId(fragment, 'generate-image')}
                 >
                   <Palette className="size-3" />
-                  <span className="hidden sm:inline">Generate Image</span>
+                  <span className="hidden sm:inline">Illustrate</span>
                 </Button>
               </TooltipTrigger>
-              <TooltipContent side="bottom">Open Image Generation on this fragment</TooltipContent>
+              <TooltipContent side="bottom">Make an image of this fragment</TooltipContent>
             </Tooltip>
           )}
           {fragment && !fragment.archived && fragment.type !== 'prose' && (
