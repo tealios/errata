@@ -6,6 +6,7 @@ import {
   listImageModels,
   isOpenRouterProvider,
   clearImageModelCache,
+  summarizePricing,
 } from '@/server/images/openrouter'
 import type { ProviderConfig } from '@/server/config/schema'
 
@@ -79,12 +80,48 @@ describe('openrouter images', () => {
   })
 
   it('lists text-to-image models only, and caches', async () => {
-    fetchMock.mockResolvedValue(jsonResponse(catalog))
+    fetchMock.mockImplementation(async (url: string) =>
+      String(url).endsWith('/images/models') ? jsonResponse(catalog) : jsonResponse({ endpoints: [] }))
     const models = await listImageModels(provider)
     expect(models.map((m) => m.id)).toEqual(['openai/batcher', 'google/one-at-a-time'])
     await listImageModels(provider)
-    expect(fetchMock).toHaveBeenCalledTimes(1)
-    expect(fetchMock.mock.calls[0][0]).toBe('https://openrouter.ai/api/v1/images/models')
+    const catalogCalls = fetchMock.mock.calls.filter(([u]) => String(u) === 'https://openrouter.ai/api/v1/images/models')
+    expect(catalogCalls).toHaveLength(1)
+  })
+
+  it('summarizes output-image pricing across endpoints and variants', () => {
+    expect(summarizePricing([{ pricing: [{ billable: 'output_image', unit: 'image', cost_usd: 0.022 }] }]))
+      .toEqual({ unit: 'image', from: 0.022, to: 0.022 })
+    expect(summarizePricing([
+      { pricing: [
+        { billable: 'output_image', unit: 'image', cost_usd: 0.0075, variant: 'low_1k' },
+        { billable: 'output_image', unit: 'image', cost_usd: 0.055, variant: 'low_4k' },
+        { billable: 'input_image', unit: 'image', cost_usd: 0.5 },
+      ] },
+      { pricing: [{ billable: 'output_image', unit: 'image', cost_usd: 0.012 }] },
+    ])).toEqual({ unit: 'image', from: 0.0075, to: 0.055 })
+    expect(summarizePricing([{ pricing: [
+      { billable: 'input_text', unit: 'token', cost_usd: 0.000005 },
+      { billable: 'output_image', unit: 'token', cost_usd: 0.00003 },
+    ] }])).toEqual({ unit: 'token', from: 0.00003, to: 0.00003 })
+    expect(summarizePricing([{ pricing: [{ billable: 'input_text', unit: 'token', cost_usd: 1 }] }])).toBeUndefined()
+    expect(summarizePricing([])).toBeUndefined()
+  })
+
+  it('attaches per-model pricing, and still lists a model whose pricing fails', async () => {
+    fetchMock.mockImplementation(async (url: string) => {
+      const u = String(url)
+      if (u.endsWith('/images/models')) return jsonResponse(catalog)
+      if (u.endsWith('/images/models/openai/batcher/endpoints')) {
+        return jsonResponse({ endpoints: [{ pricing: [{ billable: 'output_image', unit: 'megapixel', cost_usd: 0.03 }] }] })
+      }
+      return jsonResponse({ error: 'nope' }, 500)
+    })
+    const models = await listImageModels(provider)
+    expect(models.find((m) => m.id === 'openai/batcher')?.price).toEqual({ unit: 'megapixel', from: 0.03, to: 0.03 })
+    const one = models.find((m) => m.id === 'google/one-at-a-time')
+    expect(one).toBeDefined()
+    expect(one?.price).toBeUndefined()
   })
 
   it('fans out one request per image for single-image models and keeps a listed aspect', async () => {
@@ -120,6 +157,7 @@ describe('openrouter images', () => {
     let call = 0
     fetchMock.mockImplementation(async (url: string) => {
       if (url.endsWith('/images/models')) return jsonResponse(catalog)
+      if (url.endsWith('/endpoints')) return jsonResponse({ endpoints: [] })
       call++
       return call === 1
         ? jsonResponse({ data: [{ b64_json: 'QQ==' }] })

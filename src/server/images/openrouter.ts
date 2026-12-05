@@ -23,6 +23,72 @@ export interface ImageModelInfo {
   /** Accepts reference images (`input_references`). */
   supportsReferences: boolean
   created?: number
+  /** What one output image costs, in the unit OpenRouter bills it. */
+  price?: ImagePrice
+}
+
+/**
+ * Output-image price, cheapest to dearest across the model's endpoints and
+ * variants (resolution, quality). `token` is per image-output token, and
+ * `megapixel` per output megapixel.
+ */
+export interface ImagePrice {
+  unit: 'image' | 'megapixel' | 'token' | 'request' | string
+  from: number
+  to: number
+}
+
+interface RawPricing {
+  billable?: string
+  unit?: string
+  cost_usd?: number
+}
+
+/** Reduce an endpoint list's pricing to one output-image price range. */
+export function summarizePricing(endpoints: Array<{ pricing?: RawPricing[] }>): ImagePrice | undefined {
+  const out = endpoints
+    .flatMap((e) => e.pricing ?? [])
+    .filter((p): p is Required<Pick<RawPricing, 'unit' | 'cost_usd'>> & RawPricing =>
+      p.billable === 'output_image' && typeof p.unit === 'string' && typeof p.cost_usd === 'number' && p.cost_usd >= 0)
+  if (out.length === 0) return undefined
+  // Mixed units would make a range meaningless; keep the first unit seen.
+  const unit = out[0].unit
+  const costs = out.filter((p) => p.unit === unit).map((p) => p.cost_usd)
+  return { unit, from: Math.min(...costs), to: Math.max(...costs) }
+}
+
+const PRICE_CONCURRENCY = 12
+const PRICE_TIMEOUT_MS = 10_000
+
+async function fetchPrice(provider: ProviderConfig, modelId: string): Promise<ImagePrice | undefined> {
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), PRICE_TIMEOUT_MS)
+  try {
+    const res = await fetch(`${apiBase(provider)}/images/models/${modelId}/endpoints`, {
+      headers: headers(provider),
+      signal: controller.signal,
+    })
+    if (!res.ok) return undefined
+    const json = await res.json() as { endpoints?: Array<{ pricing?: RawPricing[] }> }
+    return summarizePricing(json.endpoints ?? [])
+  } catch {
+    return undefined
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
+/** Pricing lives on each model's endpoints listing; fetch them a few at a time. */
+async function attachPrices(provider: ProviderConfig, models: ImageModelInfo[]): Promise<void> {
+  let next = 0
+  const worker = async () => {
+    while (next < models.length) {
+      const model = models[next++]
+      const price = await fetchPrice(provider, model.id)
+      if (price) model.price = price
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(PRICE_CONCURRENCY, models.length) }, worker))
 }
 
 export interface GeneratedImage {
@@ -116,6 +182,7 @@ export async function listImageModels(provider: ProviderConfig): Promise<ImageMo
     return !(refs && typeof refs.min === 'number' && refs.min >= 1)
   })
   const models = normalizeImageModels(textToImage)
+  await attachPrices(provider, models)
   catalogCache.set(key, { at: Date.now(), models })
   return models
 }
