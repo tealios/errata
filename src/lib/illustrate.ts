@@ -24,7 +24,12 @@ export interface ProofImage extends GeneratedImage {
 export interface ProofBatch {
   id: string
   mode: SheetMode
+  /** The brief, without the house style. */
   prompt: string
+  /** What the model received; kept with the image. */
+  sentPrompt?: string
+  applyStyle: boolean
+  styled?: boolean
   guidance?: string
   aspectRatio?: string
   modelId?: string
@@ -126,12 +131,13 @@ function updateBatch(fragmentId: string, batchId: string, patch: (b: ProofBatch)
 export async function runProofBatch(
   storyId: string,
   fragmentId: string,
-  req: { mode: SheetMode; guidance?: string; prompt?: string; count: number; aspectRatio?: string },
+  req: { mode: SheetMode; guidance?: string; prompt?: string; count: number; aspectRatio?: string; applyStyle?: boolean },
 ) {
   const batch: ProofBatch = {
     id: nextId('batch'),
     mode: req.mode,
     prompt: req.prompt ?? '',
+    applyStyle: req.applyStyle !== false,
     guidance: req.guidance,
     aspectRatio: req.aspectRatio,
     count: req.count,
@@ -146,6 +152,7 @@ export async function runProofBatch(
       mode: req.mode,
       guidance: req.guidance?.trim() || undefined,
       prompt: req.prompt?.trim() || undefined,
+      applyStyle: req.applyStyle !== false,
       count: req.count,
       aspectRatio: req.aspectRatio,
     })
@@ -153,6 +160,8 @@ export async function runProofBatch(
       ...b,
       status: 'done',
       prompt: res.prompt,
+      sentPrompt: res.sentPrompt,
+      styled: res.styled,
       modelId: res.modelId,
       images: res.images.map((img) => ({ ...img, key: nextId('img') })),
     }))
@@ -189,7 +198,7 @@ export async function keepProof(
     const res = await api.images.attach(storyId, {
       fragmentId,
       dataUrl: image.dataUrl,
-      prompt: batch.prompt,
+      prompt: batch.sentPrompt || batch.prompt,
       mode: batch.mode,
       modelId: batch.modelId,
       aspectRatio: batch.aspectRatio,

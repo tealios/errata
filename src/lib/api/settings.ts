@@ -28,6 +28,7 @@ export const settings = {
     guidedSceneSettingPrompt?: string
     guidedSuggestPrompt?: string
     imageStyle?: string
+    imageStylePlacement?: 'start' | 'end'
     disableThinking?: boolean
     expandThoughtsByDefault?: boolean
   }) =>

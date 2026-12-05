@@ -35,7 +35,12 @@ export interface GeneratedImage {
 }
 
 export interface GenerateIllustrationsResult {
+  /** The brief, without the house style. */
   prompt: string
+  /** What the image model actually received. */
+  sentPrompt: string
+  /** Whether the house style was added. */
+  styled: boolean
   modelId: string
   images: GeneratedImage[]
   cost?: number
@@ -57,6 +62,8 @@ export const images = {
     mode: IllustrationMode
     guidance?: string
     prompt?: string
+    /** false skips the story's house style for this run. */
+    applyStyle?: boolean
     count?: number
     aspectRatio?: string
   }) =>

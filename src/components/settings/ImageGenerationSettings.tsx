@@ -153,6 +153,12 @@ function HouseStyle({ story }: { story: StoryMeta }) {
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['story', story.id] }),
   })
 
+  const placement = story.settings.imageStylePlacement ?? 'end'
+  const place = useMutation({
+    mutationFn: (imageStylePlacement: 'start' | 'end') => api.settings.update(story.id, { imageStylePlacement }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['story', story.id] }),
+  })
+
   const dirty = draft.trim() !== saved.trim()
 
   return (
@@ -164,7 +170,7 @@ function HouseStyle({ story }: { story: StoryMeta }) {
             {save.isPending ? 'Saving…' : dirty ? 'Unsaved' : 'This story'}
           </span>
         </div>
-        <p className="mb-2 text-[0.6875rem] text-muted-foreground">Added to every Automatic and Guided illustration in this story, so the book keeps one look.</p>
+        <p className="mb-2 text-[0.6875rem] text-muted-foreground">Added to every illustration prompt in this story, so the book keeps one look.</p>
         <textarea
           id="image-house-style"
           value={draft}
@@ -176,6 +182,17 @@ function HouseStyle({ story }: { story: StoryMeta }) {
           className="w-full resize-y rounded-md border border-border/40 bg-transparent px-2.5 py-2 font-prose text-[0.875rem] leading-snug placeholder:text-muted-foreground/60 focus:border-primary/40 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/20"
         />
       </div>
+      <SettingRow
+        label="Placement"
+        description={placement === 'start' ? 'Leads the prompt. Most models weigh it heavily.' : 'Closes the prompt, after the scene.'}
+        disabled={!saved.trim()}
+      >
+        <SegmentedControl
+          value={placement}
+          options={[{ value: 'start', label: 'Start' }, { value: 'end', label: 'End' }]}
+          onChange={(v) => place.mutate(v)}
+        />
+      </SettingRow>
     </SettingsCard>
   )
 }

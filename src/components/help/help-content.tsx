@@ -1235,8 +1235,9 @@ return rules.map(r => r.content).join('\\n')`}</div>
               Illustrate at all.
             </P>
             <P>
-              The <strong className="text-foreground/75">House style</strong> belongs to the story. It's added to
-              every Automatic and Guided brief, so illustrations across the book share a medium and palette.
+              The <strong className="text-foreground/75">House style</strong> belongs to the story: a medium,
+              palette or era that every illustration shares. It goes at the start or the end of each prompt, in
+              every mode, so the book keeps one look. Switch it off for a single run in the illustration sheet.
             </P>
           </>
         ),
@@ -1260,7 +1261,8 @@ return rules.map(r => r.content).join('\\n')`}</div>
               many drafts to draw.
             </P>
             <P>
-              <strong className="text-foreground/75">Freeform</strong> sends your prompt exactly as written.
+              <strong className="text-foreground/75">Freeform</strong> sends your prompt as written, plus the
+              house style if it's on.
               <em> Draft from the passage</em> gives you the librarian's brief to edit.
             </P>
             <Tip>Not right? Regenerate draws again from the same brief; the pen icon moves the brief into Freeform so you can change it.</Tip>

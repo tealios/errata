@@ -56,6 +56,13 @@ function SheetBody({ storyId, fragmentId, mode }: { storyId: string; fragmentId:
     queryFn: () => api.fragments.get(storyId, fragmentId),
   })
   const proofs = useIllustrateState((s) => s.proofs[fragmentId]) ?? []
+  const { data: story } = useQuery({
+    queryKey: ['story', storyId],
+    queryFn: () => api.stories.get(storyId),
+  })
+  const houseStyle = story?.settings.imageStyle?.trim() ?? ''
+  const stylePlacement = story?.settings.imageStylePlacement ?? 'end'
+  const [useStyle, setUseStyle] = useState(true)
 
   const model = status?.model ?? null
   const frames = useMemo(() => framesFor(model?.aspectRatios), [model])
@@ -84,6 +91,7 @@ function SheetBody({ storyId, fragmentId, mode }: { storyId: string; fragmentId:
       mode,
       guidance: mode === 'guided' ? guidance : undefined,
       prompt: mode === 'freeform' ? prompt : undefined,
+      applyStyle: useStyle,
       count,
       aspectRatio: aspect,
     })
@@ -116,6 +124,7 @@ function SheetBody({ storyId, fragmentId, mode }: { storyId: string; fragmentId:
       // Same brief, fresh draws — rewriting it would change two things at once.
       prompt: batch.prompt || undefined,
       guidance: batch.guidance,
+      applyStyle: batch.applyStyle,
       count: batch.count,
       aspectRatio: batch.aspectRatio,
     })
@@ -205,10 +214,18 @@ function SheetBody({ storyId, fragmentId, mode }: { storyId: string; fragmentId:
               {draftError ? (
                 <p className="text-[0.6875rem] text-destructive">{draftError}</p>
               ) : (
-                <p className="text-[0.6875rem] leading-snug text-muted-foreground">Sent exactly as written. The story's house style isn't added.</p>
+                <p className="text-[0.6875rem] leading-snug text-muted-foreground">Sent as written, plus the house style if it's on.</p>
               )}
             </div>
           )}
+
+          <HouseStyleStrip
+            style={houseStyle}
+            placement={stylePlacement}
+            on={useStyle}
+            onToggle={setUseStyle}
+            onEdit={() => { closeIllustrationSheet(); openSettingsAt('set-images') }}
+          />
 
           {/* Frame + count */}
           <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-4">
@@ -448,11 +465,78 @@ function ProofBatchView({
               title={promptOpen ? 'Collapse prompt' : 'Show the full prompt'}
             >
               {batch.prompt}
+              {batch.styled && (
+                <span className="ml-1.5 whitespace-nowrap font-sans text-[0.625rem] not-italic text-muted-foreground/70">+ house style</span>
+              )}
             </button>
           )}
         </>
       )}
     </article>
+  )
+}
+
+/**
+ * The story's house style as it'll ride along on this run: a quiet switch,
+ * the style itself in a clipped italic line, and a way to change it.
+ */
+function HouseStyleStrip({
+  style,
+  placement,
+  on,
+  onToggle,
+  onEdit,
+}: {
+  style: string
+  placement: 'start' | 'end'
+  on: boolean
+  onToggle: (on: boolean) => void
+  onEdit: () => void
+}) {
+  if (!style) {
+    return (
+      <button
+        type="button"
+        onClick={onEdit}
+        className="text-[0.6875rem] text-muted-foreground underline decoration-border underline-offset-4 transition-colors hover:text-foreground hover:decoration-foreground/40"
+      >
+        Set a house style for this story
+      </button>
+    )
+  }
+  return (
+    <div className="space-y-1.5" data-component-id="illustration-house-style">
+      <div className="flex items-center justify-between gap-3">
+        <label className="flex cursor-pointer items-center gap-2 text-[0.75rem] font-medium text-foreground/80">
+          <input
+            type="checkbox"
+            checked={on}
+            onChange={(e) => onToggle(e.target.checked)}
+            className="size-3.5 accent-[var(--primary)]"
+          />
+          House style
+          <span className="text-[0.625rem] font-normal text-muted-foreground">
+            {on ? (placement === 'start' ? 'at the start' : 'at the end') : 'off for this run'}
+          </span>
+        </label>
+        <button
+          type="button"
+          onClick={onEdit}
+          className="text-[0.6875rem] text-muted-foreground underline decoration-border underline-offset-4 transition-colors hover:text-foreground hover:decoration-foreground/40"
+        >
+          Edit
+        </button>
+      </div>
+      <p
+        className={cn(
+          'line-clamp-2 font-prose text-[0.875rem] italic leading-snug transition-opacity',
+          on ? 'text-foreground/70' : 'text-muted-foreground/50 line-through decoration-muted-foreground/30',
+        )}
+        title={style}
+      >
+        {style}
+      </p>
+    </div>
   )
 }
 
