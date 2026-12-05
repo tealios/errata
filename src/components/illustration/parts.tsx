@@ -1,6 +1,7 @@
 import { useMemo } from 'react'
 import { RotateCcw, X } from 'lucide-react'
 import { cn } from '@/lib/utils'
+import { StreamMarkdown } from '@/components/ui/stream-markdown'
 
 // ── Aspect helpers ─────────────────────────────────────
 
@@ -86,6 +87,23 @@ export function FrameGlyph({ aspect, className }: { aspect: string; className?: 
         strokeWidth="1"
       />
     </svg>
+  )
+}
+
+// ── Passage quote ──────────────────────────────────────
+// The passage being illustrated, rendered as markdown like the prose chain.
+// The quote is italic, so emphasis inside it flips back to roman.
+
+export function PassageQuote({ text, className }: { text: string; className?: string }) {
+  return (
+    <blockquote
+      className={cn(
+        'max-h-56 overflow-y-auto font-prose text-[0.9375rem] italic leading-relaxed text-foreground/70 [&_em]:not-italic',
+        className,
+      )}
+    >
+      <StreamMarkdown content={text} />
+    </blockquote>
   )
 }
 

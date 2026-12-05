@@ -16,7 +16,7 @@ import {
   type ProofBatch,
   type SheetMode,
 } from '@/lib/illustrate'
-import { FrameGlyph, Rosette, framesFor, ratioValue } from './parts'
+import { FrameGlyph, PassageQuote, Rosette, framesFor, ratioValue } from './parts'
 
 const MAX_COUNT = 4
 
@@ -136,9 +136,7 @@ function SheetBody({ storyId, fragmentId, mode }: { storyId: string; fragmentId:
         {/* Brief column */}
         <section className="space-y-6 px-5 py-6 sm:px-8 lg:overflow-y-auto lg:border-r lg:border-border/30" aria-label="Brief">
           {passageText && (
-            <blockquote className="max-h-56 overflow-y-auto font-prose text-[0.9375rem] italic leading-relaxed text-foreground/70">
-              {passageText}
-            </blockquote>
+            <PassageQuote text={passageText} />
           )}
 
           <div role="tablist" aria-label="How to brief the illustrator" className="flex gap-5 border-b border-border/30">
