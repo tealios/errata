@@ -347,6 +347,16 @@ function StoryContent({ storyId, status, onOpenChat }: LibrarianPanelProps & { s
   const hasMentions = status && Object.keys(status.recentMentions ?? {}).length > 0
   const hasTimeline = status && (status.timeline?.length ?? 0) > 0
   const hasFindings = totalContradictions > 0 || totalSuggestions > 0
+  const [confirmClear, setConfirmClear] = useState(false)
+  const queryClient = useQueryClient()
+  const clearFindingsMutation = useMutation({
+    mutationFn: () => api.librarian.dismissAllFindings(storyId),
+    onSuccess: () => {
+      setConfirmClear(false)
+      queryClient.invalidateQueries({ queryKey: ['librarian-analyses', storyId] })
+      queryClient.invalidateQueries({ queryKey: ['librarian-analysis', storyId] })
+    },
+  })
 
   return (
     <ScrollArea className="h-full">
@@ -356,7 +366,7 @@ function StoryContent({ storyId, status, onOpenChat }: LibrarianPanelProps & { s
         {hasFindings && (
           <section>
             <SectionLabel>Findings</SectionLabel>
-            <div className="flex gap-1.5 flex-wrap mt-1.5">
+            <div className="flex gap-1.5 flex-wrap items-center mt-1.5">
               {totalContradictions > 0 && (
                 <Badge variant="destructive" className="text-[0.625rem] gap-1 h-5">
                   <AlertTriangle className="size-2.5" />
@@ -369,6 +379,34 @@ function StoryContent({ storyId, status, onOpenChat }: LibrarianPanelProps & { s
                   {totalSuggestions} suggestion{totalSuggestions !== 1 ? 's' : ''}
                 </Badge>
               )}
+              <div className="ml-auto flex items-center gap-1.5 text-[0.625rem]">
+                {confirmClear ? (
+                  <>
+                    <span className="text-muted-foreground">Dismiss all?</span>
+                    <button
+                      onClick={() => clearFindingsMutation.mutate()}
+                      disabled={clearFindingsMutation.isPending}
+                      className="text-destructive/80 hover:text-destructive transition-colors"
+                    >
+                      {clearFindingsMutation.isPending ? 'Clearing…' : 'Yes'}
+                    </button>
+                    <button
+                      onClick={() => setConfirmClear(false)}
+                      className="text-muted-foreground hover:text-foreground transition-colors"
+                    >
+                      No
+                    </button>
+                  </>
+                ) : (
+                  <button
+                    onClick={() => setConfirmClear(true)}
+                    title="Dismiss every open contradiction and suggestion. Analyses and summaries stay."
+                    className="text-muted-foreground hover:text-foreground transition-colors"
+                  >
+                    Clear
+                  </button>
+                )}
+              </div>
             </div>
           </section>
         )}
@@ -554,6 +592,15 @@ function AnalysisItem({
     },
   })
 
+  const dismissContradictionMutation = useMutation({
+    mutationFn: (index: number) =>
+      api.librarian.dismissContradiction(storyId, summary.id, index),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['librarian-analyses', storyId] })
+      queryClient.invalidateQueries({ queryKey: ['librarian-analysis', storyId, summary.id] })
+    },
+  })
+
   const deleteMutation = useMutation({
     mutationFn: () => api.librarian.deleteAnalysis(storyId, summary.id),
     onSuccess: () => {
@@ -729,7 +776,7 @@ function AnalysisItem({
                 // Collect all unique fragment IDs: the analyzed prose + those cited in the contradiction
                 const allIds = [...new Set([summary.fragmentId, ...c.fragmentIds])]
                 return (
-                  <div key={`contradiction-${c.fragmentIds.join('-')}-${i}`} className="bg-destructive/5 border border-destructive/10 rounded-md p-2">
+                  <div key={`contradiction-${c.fragmentIds.join('-')}-${i}`} className={`bg-destructive/5 border border-destructive/10 rounded-md p-2 ${c.dismissed ? 'opacity-50' : ''}`}>
                     <div className="flex items-start justify-between gap-1">
                       <div>
                         <p className="text-foreground/70">{c.description}</p>
@@ -739,20 +786,38 @@ function AnalysisItem({
                           </p>
                         )}
                       </div>
-                      {onOpenChat && (
-                        <Button
-                          size="sm"
-                          variant="ghost"
-                          className="h-5 text-[0.5625rem] gap-1 shrink-0 text-destructive/60 hover:text-destructive px-1.5"
-                          onClick={(e) => {
-                            e.stopPropagation()
-                            const refs = allIds.map((id) => `@${id}`).join(' ')
-                            onOpenChat(`Fix this contradiction: ${c.description}\n\n${refs}`)
-                          }}
-                        >
-                          <MessageSquare className="size-2.5" />
-                          Fix
-                        </Button>
+                      {c.dismissed ? (
+                        <span className="text-[0.5625rem] text-muted-foreground italic shrink-0">dismissed</span>
+                      ) : (
+                        <div className="flex gap-0.5 shrink-0">
+                          {onOpenChat && (
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              className="h-5 text-[0.5625rem] gap-1 shrink-0 text-destructive/60 hover:text-destructive px-1.5"
+                              onClick={(e) => {
+                                e.stopPropagation()
+                                const refs = allIds.map((id) => `@${id}`).join(' ')
+                                onOpenChat(`Fix this contradiction: ${c.description}\n\n${refs}`)
+                              }}
+                            >
+                              <MessageSquare className="size-2.5" />
+                              Fix
+                            </Button>
+                          )}
+                          <Button
+                            size="icon"
+                            variant="ghost"
+                            title="Dismiss — already fixed or not a problem"
+                            className="size-5 text-muted-foreground hover:text-foreground"
+                            onClick={(e) => {
+                              e.stopPropagation()
+                              dismissContradictionMutation.mutate(i)
+                            }}
+                          >
+                            <X className="size-3" />
+                          </Button>
+                        </div>
                       )}
                     </div>
                   </div>

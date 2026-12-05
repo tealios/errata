@@ -168,6 +168,7 @@ export interface LibrarianAnalysis {
   contradictions: Array<{
     description: string
     fragmentIds: string[]
+    dismissed?: boolean
   }>
   fragmentSuggestions: Array<{
     type: 'character' | 'knowledge'

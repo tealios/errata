@@ -375,4 +375,50 @@ describe('librarian API routes', () => {
       expect(res.status).toBe(422)
     })
   })
+
+  describe('dismissing findings', () => {
+    const contradictions = [
+      { description: 'Eyes were blue, now green', fragmentIds: ['ch-0001'] },
+    ]
+
+    it('POST .../contradictions/:index/dismiss marks it dismissed', async () => {
+      await saveAnalysis(dataDir, storyId, makeAnalysis({ id: 'analysis-cd', contradictions }))
+      const res = await app.fetch(new Request(
+        `http://localhost/api/stories/${storyId}/librarian/analyses/analysis-cd/contradictions/0/dismiss`,
+        { method: 'POST' },
+      ))
+      expect(res.status).toBe(200)
+      const data = await res.json()
+      expect(data.analysis.contradictions[0].dismissed).toBe(true)
+    })
+
+    it('returns 404 / 422 for a missing analysis or bad index', async () => {
+      const missing = await app.fetch(new Request(
+        `http://localhost/api/stories/${storyId}/librarian/analyses/nope/contradictions/0/dismiss`,
+        { method: 'POST' },
+      ))
+      expect(missing.status).toBe(404)
+
+      await saveAnalysis(dataDir, storyId, makeAnalysis({ id: 'analysis-cbad', contradictions }))
+      const bad = await app.fetch(new Request(
+        `http://localhost/api/stories/${storyId}/librarian/analyses/analysis-cbad/contradictions/3/dismiss`,
+        { method: 'POST' },
+      ))
+      expect(bad.status).toBe(422)
+    })
+
+    it('POST .../librarian/findings/dismiss clears every open finding', async () => {
+      await saveAnalysis(dataDir, storyId, makeAnalysis({
+        id: 'analysis-all',
+        contradictions,
+        fragmentSuggestions: [{ type: 'knowledge', name: 'Cave', description: 'd', content: 'c' }],
+      }))
+      const res = await app.fetch(new Request(
+        `http://localhost/api/stories/${storyId}/librarian/findings/dismiss`,
+        { method: 'POST' },
+      ))
+      expect(res.status).toBe(200)
+      expect(await res.json()).toEqual({ contradictions: 1, suggestions: 1 })
+    })
+  })
 })

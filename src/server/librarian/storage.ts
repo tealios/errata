@@ -37,6 +37,8 @@ export interface LibrarianAnalysis {
   contradictions: Array<{
     description: string
     fragmentIds: string[]
+    /** Set when the author has resolved or waved off this finding. */
+    dismissed?: boolean
   }>
   fragmentSuggestions: Array<{
     type: 'character' | 'knowledge'
@@ -104,6 +106,7 @@ export interface LibrarianAnalysisSummary {
   id: string
   createdAt: string
   fragmentId: string
+  /** Open (not dismissed) contradictions. */
   contradictionCount: number
   suggestionCount: number
   pendingSuggestionCount: number
@@ -334,6 +337,50 @@ export async function deleteAnalysis(
   return true
 }
 
+/** Mark one contradiction as dismissed. Null if the analysis doesn't exist; throws on a bad index. */
+export async function dismissContradiction(
+  dataDir: string,
+  storyId: string,
+  analysisId: string,
+  index: number,
+): Promise<LibrarianAnalysis | null> {
+  const analysis = await getAnalysis(dataDir, storyId, analysisId)
+  if (!analysis) return null
+  if (!Number.isInteger(index) || index < 0 || index >= analysis.contradictions.length) {
+    throw new RangeError(`Invalid contradiction index: ${index}`)
+  }
+  analysis.contradictions[index].dismissed = true
+  await saveAnalysis(dataDir, storyId, analysis)
+  return analysis
+}
+
+/**
+ * Dismiss every open contradiction and pending suggestion across a story's analyses.
+ * The analyses themselves (summaries, timeline, traces) are kept.
+ */
+export async function dismissAllFindings(
+  dataDir: string,
+  storyId: string,
+): Promise<{ contradictions: number; suggestions: number }> {
+  const dir = await analysesDir(dataDir, storyId)
+  const totals = { contradictions: 0, suggestions: 0 }
+  if (!existsSync(dir)) return totals
+
+  for (const entry of await readdir(dir)) {
+    if (!entry.endsWith('.json')) continue
+    const analysis = normalizeAnalysis(JSON.parse(await readFile(join(dir, entry), 'utf-8')))
+    let changed = false
+    for (const c of analysis.contradictions) {
+      if (!c.dismissed) { c.dismissed = true; totals.contradictions++; changed = true }
+    }
+    for (const s of analysis.fragmentSuggestions) {
+      if (!s.accepted && !s.dismissed) { s.dismissed = true; totals.suggestions++; changed = true }
+    }
+    if (changed) await saveAnalysis(dataDir, storyId, analysis)
+  }
+  return totals
+}
+
 export async function listAnalyses(
   dataDir: string,
   storyId: string,
@@ -352,7 +399,7 @@ export async function listAnalyses(
       id: analysis.id,
       createdAt: analysis.createdAt,
       fragmentId: analysis.fragmentId,
-      contradictionCount: analysis.contradictions.length,
+      contradictionCount: analysis.contradictions.filter((c) => !c.dismissed).length,
       suggestionCount: analysis.fragmentSuggestions.length,
       pendingSuggestionCount: analysis.fragmentSuggestions.filter((s) => !s.accepted && !s.dismissed).length,
       timelineEventCount: analysis.timelineEvents.length,

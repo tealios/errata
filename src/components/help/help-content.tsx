@@ -1011,7 +1011,9 @@ return rules.map(r => r.content).join('\\n')`}</div>
             </P>
             <P>
               <strong className="text-foreground/75">Findings</strong> — a quick overview showing
-              the total number of contradictions and pending suggestions across all analyses.
+              the total number of open contradictions and pending suggestions across all analyses.
+              <strong className="text-foreground/75"> Clear</strong> dismisses all of them at once
+              — handy after you've revised the prose. The analyses and their summaries stay.
             </P>
             <P>
               <strong className="text-foreground/75">Analyses</strong> — each prose generation gets
@@ -1093,6 +1095,10 @@ return rules.map(r => r.content).join('\\n')`}</div>
               that opens the Refine tool with pre-filled instructions to resolve the issue. The
               librarian will rewrite the fragment to fix the inconsistency while preserving the
               rest of its content.
+            </P>
+            <P>
+              Already fixed it, or it's not really a problem? The <strong className="text-foreground/75">×</strong> next
+              to Fix dismisses the contradiction so it stops counting toward your findings.
             </P>
           </>
         ),

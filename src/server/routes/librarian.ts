@@ -22,6 +22,8 @@ import {
   getConversationHistory,
   saveConversationHistory,
   getLatestAnalysisIdsByFragment,
+  dismissContradiction,
+  dismissAllFindings,
 } from '../librarian/storage'
 import { applyFragmentSuggestion } from '../librarian/suggestions'
 import { createLogger } from '../logging'
@@ -217,6 +219,28 @@ export function librarianRoutes(dataDir: string) {
       await saveLibrarianAnalysis(dataDir, params.storyId, analysis)
       return { analysis }
     }, { detail: { summary: 'Dismiss a fragment suggestion' } })
+
+    .post('/stories/:storyId/librarian/analyses/:analysisId/contradictions/:index/dismiss', async ({ params, set }) => {
+      const index = Number(params.index)
+      try {
+        const analysis = await dismissContradiction(dataDir, params.storyId, params.analysisId, index)
+        if (!analysis) {
+          set.status = 404
+          return { error: 'Analysis not found' }
+        }
+        return { analysis }
+      } catch (err) {
+        if (err instanceof RangeError) {
+          set.status = 422
+          return { error: 'Invalid contradiction index' }
+        }
+        throw err
+      }
+    }, { detail: { summary: 'Dismiss a contradiction' } })
+
+    .post('/stories/:storyId/librarian/findings/dismiss', async ({ params }) => {
+      return dismissAllFindings(dataDir, params.storyId)
+    }, { detail: { summary: 'Dismiss all open contradictions and pending suggestions' } })
 
     .delete('/stories/:storyId/librarian/analyses/:analysisId', async ({ params, set }) => {
       const { deleteAnalysis } = await import('../librarian/storage')

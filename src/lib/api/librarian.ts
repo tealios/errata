@@ -34,6 +34,10 @@ export const librarian = {
     apiFetch<LibrarianAcceptSuggestionResponse>(`/stories/${storyId}/librarian/analyses/${analysisId}/suggestions/${index}/accept`, { method: 'POST' }),
   dismissSuggestion: (storyId: string, analysisId: string, index: number) =>
     apiFetch<{ analysis: LibrarianAnalysis }>(`/stories/${storyId}/librarian/analyses/${analysisId}/suggestions/${index}/dismiss`, { method: 'POST' }),
+  dismissContradiction: (storyId: string, analysisId: string, index: number) =>
+    apiFetch<{ analysis: LibrarianAnalysis }>(`/stories/${storyId}/librarian/analyses/${analysisId}/contradictions/${index}/dismiss`, { method: 'POST' }),
+  dismissAllFindings: (storyId: string) =>
+    apiFetch<{ contradictions: number; suggestions: number }>(`/stories/${storyId}/librarian/findings/dismiss`, { method: 'POST' }),
   deleteAnalysis: (storyId: string, analysisId: string) =>
     apiFetch<{ ok: boolean }>(`/stories/${storyId}/librarian/analyses/${analysisId}`, { method: 'DELETE' }),
   refine: (storyId: string, fragmentId: string, instructions?: string) =>
