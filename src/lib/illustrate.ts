@@ -1,44 +1,47 @@
 /**
- * Client state for illustrating prose: which passage the illustration sheet is
- * open on, Automatic runs in flight per passage, and each passage's proof
- * sheet (drafts generated this session that haven't been kept).
+ * Client state for image generation.
  *
- * Module-level so the sheet (mounted once beside the prose chain) and every
- * ProseBlock share it without prop-drilling through the virtualized list.
- * Drafts live only in memory: closing the tab throws unkept ones away.
+ * - The studio: which subject/kind/mode it's open on. Module-level so the
+ *   Workshop entry, a prose passage's Illustrate menu, and the fragment editor
+ *   can all open it without prop-drilling.
+ * - Draws in flight: drafts live on the server once drawn; these are the
+ *   placeholders (and failures) for runs that haven't come back yet.
+ * - Automatic runs per passage.
  */
 
 import { useSyncExternalStore } from 'react'
 import { useQuery, type QueryClient } from '@tanstack/react-query'
-import { api, type GeneratedImage, type IllustrationMode } from '@/lib/api'
+import { api, type DraftBatch, type ImageKind } from '@/lib/api'
 
-export type SheetMode = Exclude<IllustrationMode, 'auto'>
+export type StudioMode = 'guided' | 'freeform'
 
-export interface ProofImage extends GeneratedImage {
-  key: string
-  /** Fragment id once kept on the passage. */
-  keptAs?: string
-  keeping?: boolean
+export interface StudioTarget {
+  storyId: string
+  subjectId: string | null
+  kind: ImageKind | null
+  mode: StudioMode
+  /** Bumped on every open so the studio can reset its brief for a new subject. */
+  nonce: number
 }
 
-export interface ProofBatch {
-  id: string
-  mode: SheetMode
-  /** The brief, without the house style. */
-  prompt: string
-  /** What the model received; kept with the image. */
-  sentPrompt?: string
-  applyStyle: boolean
-  styled?: boolean
-  /** Requested reference ids; after the run, the ones actually sent. */
-  referenceIds?: string[]
+export interface DrawRequest {
+  subjectId: string | null
+  kind: ImageKind
+  mode: StudioMode
   guidance?: string
-  aspectRatio?: string
-  modelId?: string
+  prompt?: string
+  applyStyle: boolean
+  referenceIds?: string[]
   count: number
-  status: 'running' | 'done' | 'error'
+  aspectRatio?: string
+}
+
+export interface PendingDraw {
+  id: string
+  storyId: string
+  request: DrawRequest
+  status: 'running' | 'error'
   error?: string
-  images: ProofImage[]
 }
 
 export interface AutoRun {
@@ -47,12 +50,12 @@ export interface AutoRun {
 }
 
 interface State {
-  sheet: { storyId: string; fragmentId: string; mode: SheetMode } | null
+  studio: StudioTarget | null
+  pending: PendingDraw[]
   auto: Record<string, AutoRun>
-  proofs: Record<string, ProofBatch[]>
 }
 
-let state: State = { sheet: null, auto: {}, proofs: {} }
+let state: State = { studio: null, pending: [], auto: {} }
 const listeners = new Set<() => void>()
 
 function set(next: Partial<State>) {
@@ -82,25 +85,118 @@ export function useImageGenerationStatus() {
   })
 }
 
-// ── Sheet ──────────────────────────────────────────────
+// ── Studio ─────────────────────────────────────────────
 
-export function openIllustrationSheet(storyId: string, fragmentId: string, mode: SheetMode) {
-  set({ sheet: { storyId, fragmentId, mode } })
+const OPEN_EVENT = 'errata:open-image-studio'
+
+/** Open the studio in the main view, optionally on a subject. */
+export function openImageStudio(
+  storyId: string,
+  opts: { subjectId?: string | null; kind?: ImageKind | null; mode?: StudioMode } = {},
+) {
+  set({
+    studio: {
+      storyId,
+      subjectId: opts.subjectId ?? null,
+      kind: opts.kind ?? null,
+      mode: opts.mode ?? 'guided',
+      nonce: (state.studio?.nonce ?? 0) + 1,
+    },
+  })
+  if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent(OPEN_EVENT, { detail: { storyId } }))
 }
 
-export function closeIllustrationSheet() {
-  set({ sheet: null })
+export function closeImageStudio() {
+  set({ studio: null })
 }
 
-export function setSheetMode(mode: SheetMode) {
-  if (state.sheet) set({ sheet: { ...state.sheet, mode } })
+export function updateStudio(patch: Partial<Pick<StudioTarget, 'subjectId' | 'kind' | 'mode'>>) {
+  if (state.studio) set({ studio: { ...state.studio, ...patch } })
 }
 
-// ── Invalidation ───────────────────────────────────────
+export function onOpenImageStudio(handler: () => void): () => void {
+  const listener = () => handler()
+  window.addEventListener(OPEN_EVENT, listener)
+  return () => window.removeEventListener(OPEN_EVENT, listener)
+}
+
+// ── Drafts ─────────────────────────────────────────────
+
+export function draftsKey(storyId: string) {
+  return ['image-drafts', storyId] as const
+}
+
+export function useImageDrafts(storyId: string) {
+  return useQuery({
+    queryKey: draftsKey(storyId),
+    queryFn: async () => (await api.images.drafts(storyId)).batches,
+  })
+}
 
 function refreshStory(queryClient: QueryClient, storyId: string) {
   queryClient.invalidateQueries({ queryKey: ['fragments', storyId] })
+  queryClient.invalidateQueries({ queryKey: ['fragment', storyId] })
   queryClient.invalidateQueries({ queryKey: ['proseChain', storyId] })
+  queryClient.invalidateQueries({ queryKey: ['image-references', storyId] })
+}
+
+export async function runDraw(queryClient: QueryClient, storyId: string, request: DrawRequest) {
+  const pending: PendingDraw = { id: nextId('draw'), storyId, request, status: 'running' }
+  set({ pending: [pending, ...state.pending] })
+  try {
+    const res = await api.images.generate(storyId, {
+      subjectId: request.subjectId,
+      kind: request.kind,
+      mode: request.mode,
+      guidance: request.guidance?.trim() || undefined,
+      prompt: request.prompt?.trim() || undefined,
+      applyStyle: request.applyStyle,
+      referenceIds: request.referenceIds,
+      count: request.count,
+      aspectRatio: request.aspectRatio,
+    })
+    // Show the saved batch straight away, then drop the placeholder.
+    queryClient.setQueryData<DraftBatch[]>(draftsKey(storyId), (old) => [res.batch, ...(old ?? []).filter((b) => b.id !== res.batch.id)])
+    set({ pending: state.pending.filter((p) => p.id !== pending.id) })
+  } catch (err) {
+    set({
+      pending: state.pending.map((p) =>
+        p.id === pending.id ? { ...p, status: 'error', error: err instanceof Error ? err.message : String(err) } : p),
+    })
+  }
+}
+
+export function dismissPendingDraw(id: string) {
+  set({ pending: state.pending.filter((p) => p.id !== id) })
+}
+
+export function retryPendingDraw(queryClient: QueryClient, id: string) {
+  const p = state.pending.find((x) => x.id === id)
+  if (!p) return
+  dismissPendingDraw(id)
+  void runDraw(queryClient, p.storyId, p.request)
+}
+
+export async function keepDraft(
+  queryClient: QueryClient,
+  storyId: string,
+  batchId: string,
+  key: string,
+  opts: { attachTo?: string | null; cover?: boolean } = {},
+) {
+  const res = await api.images.keepDraft(storyId, batchId, key, opts)
+  queryClient.setQueryData<DraftBatch[]>(draftsKey(storyId), (old) => (old ?? []).map((b) => (b.id === batchId ? res.batch : b)))
+  refreshStory(queryClient, storyId)
+  return res
+}
+
+export async function discardDraft(queryClient: QueryClient, storyId: string, batchId: string) {
+  queryClient.setQueryData<DraftBatch[]>(draftsKey(storyId), (old) => (old ?? []).filter((b) => b.id !== batchId))
+  try {
+    await api.images.discardDraft(storyId, batchId)
+  } finally {
+    queryClient.invalidateQueries({ queryKey: draftsKey(storyId) })
+  }
 }
 
 // ── Automatic ──────────────────────────────────────────
@@ -121,99 +217,4 @@ export async function runAutoIllustration(queryClient: QueryClient, storyId: str
 export function dismissAutoIllustration(fragmentId: string) {
   const { [fragmentId]: _gone, ...rest } = state.auto
   set({ auto: rest })
-}
-
-// ── Proof sheet ────────────────────────────────────────
-
-function updateBatch(fragmentId: string, batchId: string, patch: (b: ProofBatch) => ProofBatch) {
-  const list = state.proofs[fragmentId] ?? []
-  set({ proofs: { ...state.proofs, [fragmentId]: list.map((b) => (b.id === batchId ? patch(b) : b)) } })
-}
-
-export async function runProofBatch(
-  storyId: string,
-  fragmentId: string,
-  req: { mode: SheetMode; guidance?: string; prompt?: string; count: number; aspectRatio?: string; applyStyle?: boolean; referenceIds?: string[] },
-) {
-  const batch: ProofBatch = {
-    id: nextId('batch'),
-    mode: req.mode,
-    prompt: req.prompt ?? '',
-    applyStyle: req.applyStyle !== false,
-    referenceIds: req.referenceIds,
-    guidance: req.guidance,
-    aspectRatio: req.aspectRatio,
-    count: req.count,
-    status: 'running',
-    images: [],
-  }
-  // Newest proofs on top.
-  set({ proofs: { ...state.proofs, [fragmentId]: [batch, ...(state.proofs[fragmentId] ?? [])] } })
-  try {
-    const res = await api.images.generate(storyId, {
-      fragmentId,
-      mode: req.mode,
-      guidance: req.guidance?.trim() || undefined,
-      prompt: req.prompt?.trim() || undefined,
-      applyStyle: req.applyStyle !== false,
-      referenceIds: req.referenceIds,
-      count: req.count,
-      aspectRatio: req.aspectRatio,
-    })
-    updateBatch(fragmentId, batch.id, (b) => ({
-      ...b,
-      status: 'done',
-      prompt: res.prompt,
-      sentPrompt: res.sentPrompt,
-      styled: res.styled,
-      referenceIds: res.referenceIds,
-      modelId: res.modelId,
-      images: res.images.map((img) => ({ ...img, key: nextId('img') })),
-    }))
-  } catch (err) {
-    updateBatch(fragmentId, batch.id, (b) => ({
-      ...b,
-      status: 'error',
-      error: err instanceof Error ? err.message : String(err),
-    }))
-  }
-}
-
-export function discardProofBatch(fragmentId: string, batchId: string) {
-  const list = state.proofs[fragmentId] ?? []
-  set({ proofs: { ...state.proofs, [fragmentId]: list.filter((b) => b.id !== batchId) } })
-}
-
-export async function keepProof(
-  queryClient: QueryClient,
-  storyId: string,
-  fragmentId: string,
-  batch: ProofBatch,
-  imageKey: string,
-) {
-  const image = batch.images.find((i) => i.key === imageKey)
-  if (!image || image.keptAs || image.keeping) return
-  const mark = (patch: Partial<ProofImage>) =>
-    updateBatch(fragmentId, batch.id, (b) => ({
-      ...b,
-      images: b.images.map((i) => (i.key === imageKey ? { ...i, ...patch } : i)),
-    }))
-  mark({ keeping: true })
-  try {
-    const res = await api.images.attach(storyId, {
-      fragmentId,
-      dataUrl: image.dataUrl,
-      prompt: batch.sentPrompt || batch.prompt,
-      mode: batch.mode,
-      modelId: batch.modelId,
-      aspectRatio: batch.aspectRatio,
-      guidance: batch.guidance,
-      referenceIds: batch.referenceIds,
-    })
-    mark({ keeping: false, keptAs: res.image.id })
-    refreshStory(queryClient, storyId)
-  } catch (err) {
-    mark({ keeping: false })
-    throw err
-  }
 }

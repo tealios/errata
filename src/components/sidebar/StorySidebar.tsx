@@ -39,6 +39,7 @@ import {
   Radio,
   Library,
   WandSparkles,
+  Palette,
 } from 'lucide-react'
 import { useHelp } from '@/hooks/use-help'
 import { componentId } from '@/lib/dom-ids'
@@ -77,6 +78,9 @@ interface StorySidebarProps {
     showInSidebar?: boolean
     icon?: { type: 'lucide'; name: string } | { type: 'svg'; src: string }
   }>
+  /** The image studio is the main view. */
+  imageStudioActive?: boolean
+  onOpenImageStudio?: () => void
 }
 
 const LUCIDE_ICON_MAP = {
@@ -114,6 +118,8 @@ export function StorySidebar({
   onSectionChange,
   onLaunchWizard,
   enabledPanelPlugins,
+  imageStudioActive,
+  onOpenImageStudio,
 }: StorySidebarProps) {
   const { openHelp } = useHelp()
   const { isMobile, setOpenMobile } = useSidebar()
@@ -333,6 +339,20 @@ export function StorySidebar({
                     <ChevronRight className="ml-auto size-3.5 text-muted-foreground" />
                   </SidebarMenuButton>
                 </SidebarMenuItem>
+
+                {onOpenImageStudio && (
+                  <SidebarMenuItem>
+                    <SidebarMenuButton
+                      isActive={!!imageStudioActive}
+                      onClick={() => { onOpenImageStudio(); dismissMobileSheet() }}
+                      tooltip="Image Generation"
+                      data-component-id="sidebar-section-image-generation"
+                    >
+                      <Palette className="size-4" />
+                      <span>Image Generation</span>
+                    </SidebarMenuButton>
+                  </SidebarMenuItem>
+                )}
 
                 <SidebarMenuItem key={"media"}>
                   <SidebarMenuButton

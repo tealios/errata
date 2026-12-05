@@ -1,5 +1,4 @@
 import { useState, useEffect, useRef, useCallback, useMemo, memo, forwardRef, useImperativeHandle, Fragment as ReactFragment } from 'react'
-import { IllustrationSheet } from '@/components/illustration/IllustrationSheet'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useVirtualizer, type Virtualizer } from '@tanstack/react-virtual'
 import { api, type Fragment, type ProseChainEntry } from '@/lib/api'
@@ -754,7 +753,6 @@ export function ProseChainView({
           />
         </div>
         </CharacterMentionProvider>
-        <IllustrationSheet />
       </ScrollArea>
 
       {/* Outline panel — side rail on desktop */}

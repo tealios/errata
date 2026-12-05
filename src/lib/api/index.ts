@@ -24,7 +24,7 @@ export { sharing } from './sharing'
 export { erratanet } from './erratanet'
 export { storySetup } from './story-setup'
 export { attachments } from './attachments'
-export { images } from './images'
+export { images, draftImageUrl } from './images'
 export type {
   IllustrationMode,
   ImageModelInfo,
@@ -32,6 +32,9 @@ export type {
   ReferenceImage,
   ReferenceSource,
   ReferenceCatalog,
+  ImageKind,
+  DraftBatch,
+  DraftImage,
   ImageGenerationConfig,
   ImageGenerationStatus,
   GeneratedImage,

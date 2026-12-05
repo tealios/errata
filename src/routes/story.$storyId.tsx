@@ -1,5 +1,7 @@
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { onOpenSettings } from '@/lib/settings-nav'
+import { onOpenImageStudio, openImageStudio } from '@/lib/illustrate'
+import { ImageStudio } from '@/components/illustration/ImageStudio'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useMemo, useState, useCallback, useRef } from 'react'
 import { api, type Fragment } from '@/lib/api'
@@ -63,7 +65,7 @@ function StoryEditorPage() {
   const isMobile = useIsMobile()
   const queryClient = useQueryClient()
   const pluginSidebarPrefsKey = `errata:plugin-sidebar:${storyId}`
-  const [mainView, setMainView] = useState<'prose' | 'character-chat'>('prose')
+  const [mainView, setMainView] = useState<'prose' | 'character-chat' | 'image-studio'>('prose')
   const [activeSection, setActiveSection] = useState<SidebarSection>(null)
   const [selectedFragment, setSelectedFragment] = useState<Fragment | null>(null)
   const [editorMode, setEditorMode] = useState<'view' | 'edit'>('view')
@@ -241,6 +243,14 @@ function StoryEditorPage() {
 
   // Links elsewhere in the app ("change in Settings") open Settings at a section.
   useEffect(() => onOpenSettings(() => setActiveSection('settings')), [])
+  // The image studio takes the whole area beside the left navigation: close
+  // the side panel and any open editor so nothing sits on top of it.
+  useEffect(() => onOpenImageStudio(() => {
+    setMainView('image-studio')
+    setActiveSection(null)
+    setSelectedFragment(null)
+    setEditorMode('view')
+  }), [])
 
   // Auto-show wizard when story has no fragments
   if (showWizard === null && fragmentCount !== undefined) {
@@ -552,6 +562,8 @@ function StoryEditorPage() {
         onSectionChange={handleSectionChange}
         onLaunchWizard={handleLaunchWizard}
         enabledPanelPlugins={sidebarPanelPlugins}
+        imageStudioActive={mainView === 'image-studio'}
+        onOpenImageStudio={() => openImageStudio(storyId)}
       />
 
       {/* Detail Panel */}
@@ -728,6 +740,8 @@ function StoryEditorPage() {
               setAskLibrarianPrefill(prefill ?? null)
             }}
           />
+        ) : mainView === 'image-studio' ? (
+          <ImageStudio storyId={storyId} onClose={() => setMainView('prose')} />
         ) : (
           <CharacterChatView
             storyId={storyId}

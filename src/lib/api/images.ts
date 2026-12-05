@@ -66,18 +66,51 @@ export interface GeneratedImage {
   mediaType: string
 }
 
-export interface GenerateIllustrationsResult {
+export type ImageKind = 'scene' | 'portrait' | 'sheet' | 'location' | 'object' | 'free'
+
+export interface DraftImage {
+  key: string
+  file: string
+  mediaType: string
+  /** Image fragment id, once kept. */
+  keptAs?: string
+  /** Fragment it was linked to when kept; absent = Media only. */
+  attachedTo?: string
+}
+
+export interface DraftBatch {
+  id: string
+  createdAt: string
+  subjectId: string | null
+  kind: ImageKind
+  mode: 'guided' | 'freeform'
   /** The brief, without the house style. */
   prompt: string
-  /** What the image model actually received. */
+  /** What the model received. */
   sentPrompt: string
-  /** Whether the house style was added. */
   styled: boolean
-  /** Image ids actually sent as references. */
+  applyStyle: boolean
+  guidance?: string
+  modelId: string
+  aspectRatio?: string
+  count: number
+  referenceIds: string[]
+  cost?: number
+  images: DraftImage[]
+}
+
+export interface GenerateIllustrationsResult {
+  batch: DraftBatch
+  prompt: string
+  sentPrompt: string
+  styled: boolean
   referenceIds: string[]
   modelId: string
-  images: GeneratedImage[]
-  cost?: number
+}
+
+/** Where a draft image is served; plain URL so <img> can cache it. */
+export function draftImageUrl(storyId: string, batchId: string, key: string): string {
+  return `/api/stories/${encodeURIComponent(storyId)}/images/drafts/${encodeURIComponent(batchId)}/${encodeURIComponent(key)}`
 }
 
 export const images = {
@@ -93,14 +126,15 @@ export const images = {
       method: 'POST',
       body: JSON.stringify(body),
     }),
-  draftPrompt: (storyId: string, fragmentId: string, guidance?: string) =>
+  draftPrompt: (storyId: string, body: { subjectId: string | null; kind?: ImageKind; guidance?: string }) =>
     apiFetch<{ prompt: string }>(`/stories/${storyId}/images/prompt`, {
       method: 'POST',
-      body: JSON.stringify({ fragmentId, guidance }),
+      body: JSON.stringify(body),
     }),
   generate: (storyId: string, body: {
-    fragmentId: string
-    mode: IllustrationMode
+    subjectId: string | null
+    kind?: ImageKind
+    mode: 'guided' | 'freeform'
     guidance?: string
     prompt?: string
     /** false skips the story's house style for this run. */
@@ -128,6 +162,15 @@ export const images = {
       method: 'POST',
       body: JSON.stringify(body),
     }),
+  drafts: (storyId: string) =>
+    apiFetch<{ batches: DraftBatch[] }>(`/stories/${storyId}/images/drafts`),
+  keepDraft: (storyId: string, batchId: string, key: string, body: { attachTo?: string | null; cover?: boolean } = {}) =>
+    apiFetch<{ image: Fragment; target: Fragment | null; batch: DraftBatch }>(
+      `/stories/${storyId}/images/drafts/${encodeURIComponent(batchId)}/${encodeURIComponent(key)}/keep`,
+      { method: 'POST', body: JSON.stringify(body) },
+    ),
+  discardDraft: (storyId: string, batchId: string) =>
+    apiFetch<{ ok: true }>(`/stories/${storyId}/images/drafts/${encodeURIComponent(batchId)}`, { method: 'DELETE' }),
   auto: (storyId: string, fragmentId: string) =>
     apiFetch<{ image: Fragment; passage: Fragment; prompt: string; cost?: number }>(`/stories/${storyId}/images/auto`, {
       method: 'POST',

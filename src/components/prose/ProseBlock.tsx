@@ -13,7 +13,7 @@ import { PendingPlate } from '@/components/illustration/parts'
 import {
   useImageGenerationStatus,
   useIllustrateState,
-  openIllustrationSheet,
+  openImageStudio,
   runAutoIllustration,
   dismissAutoIllustration,
 } from '@/lib/illustrate'
@@ -517,7 +517,7 @@ export const ProseBlock = memo(function ProseBlock({
     setActionMode(null)
     setShowActions(false)
     if (mode === 'auto') void runAutoIllustration(queryClient, storyId, fragment.id)
-    else openIllustrationSheet(storyId, fragment.id, mode)
+    else openImageStudio(storyId, { subjectId: fragment.id, kind: 'scene', mode })
   }
 
   return (

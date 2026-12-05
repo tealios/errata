@@ -1237,12 +1237,12 @@ return rules.map(r => r.content).join('\\n')`}</div>
             <P>
               The <strong className="text-foreground/75">House style</strong> belongs to the story: a medium,
               palette or era that every illustration shares. It goes at the start or the end of each prompt, in
-              every mode, so the book keeps one look. Switch it off for a single run in the illustration sheet.
+              every mode, so the book keeps one look. Switch it off for a single run in Image Generation.
             </P>
             <P>
               <strong className="text-foreground/75">References</strong> are images sent along with the prompt, for
               models that take them. Add the story's own (a palette card, a character sheet) under House style;
-              they go with every illustration. In the illustration sheet, characters named in the passage who
+              they go with every illustration. In Image Generation, characters named in the subject who
               have an image attached are picked for you, and any fragment with an image can be added. Order
               matters: when a model takes fewer, the first ones win.
             </P>
@@ -1263,7 +1263,7 @@ return rules.map(r => r.content).join('\\n')`}</div>
               the page.
             </P>
             <P>
-              <strong className="text-foreground/75">Guided</strong> opens the illustration sheet. Add a
+              <strong className="text-foreground/75">Guided</strong> opens Image Generation on the passage. Add a
               direction (a moment, a framing, a mood) on top of the librarian's reading, pick a frame and how
               many drafts to draw.
             </P>
@@ -1277,13 +1277,34 @@ return rules.map(r => r.content).join('\\n')`}</div>
         ),
       },
       {
+        id: 'studio',
+        title: 'Image Generation',
+        content: (
+          <>
+            <P>
+              <strong className="text-foreground/75">Workshop → Image Generation</strong> draws for any fragment,
+              not just passages: a portrait or a character sheet for a character, a location for a place, an
+              object, or anything from your direction alone. The <em>Generate</em> link under a fragment's
+              Visual section opens it on that fragment.
+            </P>
+            <P>
+              Pick a <strong className="text-foreground/75">subject</strong> and a{' '}
+              <strong className="text-foreground/75">kind</strong>; the librarian reads the subject's notes and
+              writes a brief for that kind. A character sheet shows the same person from the front, side and
+              back, which makes a strong reference image for later portraits and scenes.
+            </P>
+          </>
+        ),
+      },
+      {
         id: 'keeping',
         title: 'Keeping images',
         content: (
           <>
             <P>
               <strong className="text-foreground/75">Keep</strong> saves a draft as an image fragment and links it
-              to the passage. Drafts you don't keep are gone when you close the app.
+              to its subject. The arrow beside it makes it the subject's cover, attaches it to another fragment,
+              or keeps it in Media only. Drafts you haven't kept stay in Image Generation until you discard them.
             </P>
             <P>
               A passage can carry several images. The first is its cover plate; the rest sit in a filmstrip
