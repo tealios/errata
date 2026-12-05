@@ -92,16 +92,23 @@ export function SheetReferences({
   ids,
   onChange,
   max,
+  extra,
 }: {
   catalog: ReferenceCatalog | undefined
   loading: boolean
   ids: string[]
   onChange: (ids: string[]) => void
   max: number
+  /** Images picked from outside the catalog, such as drafts kept to Media. */
+  extra?: Map<string, { name: string; url: string }>
 }) {
   const [open, setOpen] = useState(false)
   const { openHelp } = useHelp()
-  const labels = useMemo(() => labelsFor(catalog), [catalog])
+  const labels = useMemo(() => {
+    const map = labelsFor(catalog)
+    for (const [id, ref] of extra ?? []) if (!map.has(id)) map.set(id, ref)
+    return map
+  }, [catalog, extra])
   const full = ids.length >= max
   const hasAny = !!catalog && (catalog.story.length > 0 || catalog.sources.length > 0)
 

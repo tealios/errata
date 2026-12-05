@@ -3,6 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   Check,
   ChevronDown,
+  ImagePlus,
   Loader2,
   Maximize2,
   Minimize2,
@@ -139,6 +140,8 @@ function StudioBody({
   const frames = useMemo(() => framesFor(model?.aspectRatios), [model])
   const maxReferences = model?.maxReferences ?? 0
   const refs = useReferenceSelection(storyId, subjectId ?? '', maxReferences)
+  // Drafts used as references that the catalog can't name (kept to Media only).
+  const [draftRefs, setDraftRefs] = useState<Map<string, { name: string; url: string }>>(() => new Map())
 
   const [guidance, setGuidance] = useState('')
   const [prompt, setPrompt] = useState('')
@@ -238,6 +241,21 @@ function StudioBody({
     if (b.aspectRatio) { setAspect(b.aspectRatio); setAspectTouched(true) }
     requestAnimationFrame(() => promptRef.current?.focus())
   }
+
+  const addDraftToReferences = async (b: DraftBatch, key: string) => {
+    const img = b.images.find((i) => i.key === key)
+    if (!img) return
+    const current = refs.ids ?? []
+    if (img.keptAs && current.includes(img.keptAs)) return
+    if (current.length >= maxReferences) return
+    // A reference has to be a saved image; an unkept draft goes to Media, attached to nothing.
+    const id = img.keptAs ?? (await keepDraft(queryClient, storyId, b.id, key, { attachTo: null })).image.id
+    const owner = b.subjectId ? fragmentsById.get(b.subjectId) : undefined
+    setDraftRefs((m) => new Map(m).set(id, { name: owner ? fragmentLabel(owner) : 'Draft', url: draftImageUrl(storyId, b.id, key) }))
+    refs.setIds([...(refs.ids ?? []).filter((x) => x !== id), id])
+  }
+  const referenceIds = refs.ids ?? []
+  const referencesFull = referenceIds.length >= maxReferences
 
   const shownDrafts = (drafts ?? []).filter((b) => filter === 'all' || b.subjectId === subjectId)
   const shownPending = pending.filter((p) => filter === 'all' || p.request.subjectId === subjectId)
@@ -398,6 +416,7 @@ function StudioBody({
             ids={refs.ids ?? []}
             onChange={refs.setIds}
             max={maxReferences}
+            extra={draftRefs}
           />
         )}
 
@@ -523,6 +542,7 @@ function StudioBody({
               onRedraw={() => redraw(b)}
               onEdit={() => editBrief(b)}
               onDiscard={() => void discardDraft(queryClient, storyId, b.id)}
+              references={maxReferences > 0 ? { ids: referenceIds, full: referencesFull, max: maxReferences, onAdd: (key) => addDraftToReferences(b, key) } : null}
             />
           ))
         )}
@@ -615,6 +635,7 @@ function DraftBatchView({
   onRedraw,
   onEdit,
   onDiscard,
+  references,
 }: {
   storyId: string
   batch: DraftBatch
@@ -623,6 +644,8 @@ function DraftBatchView({
   onRedraw: () => void
   onEdit: () => void
   onDiscard: () => void
+  /** This run's references, when the model takes any. */
+  references: { ids: string[]; full: boolean; max: number; onAdd: (key: string) => Promise<void> } | null
 }) {
   const [promptOpen, setPromptOpen] = useState(false)
   const [zoomed, setZoomed] = useState<string | null>(null)
@@ -661,14 +684,24 @@ function DraftBatchView({
                 style={{ aspectRatio: String(ratio) }}
               />
               <figcaption className="absolute inset-x-0 bottom-0 flex items-center justify-between gap-1 bg-gradient-to-t from-black/55 to-transparent px-1.5 pb-1.5 pt-8">
-                <button
-                  type="button"
-                  onClick={() => setZoomed(big ? null : img.key)}
-                  aria-label={big ? 'Shrink' : 'Enlarge'}
-                  className="rounded p-1 text-white/80 opacity-0 transition-opacity hover:text-white focus-visible:opacity-100 group-hover/proof:opacity-100 pointer-coarse:opacity-100"
-                >
-                  {big ? <Minimize2 className="size-3.5" /> : <Maximize2 className="size-3.5" />}
-                </button>
+                <span className="flex items-center gap-1">
+                  <button
+                    type="button"
+                    onClick={() => setZoomed(big ? null : img.key)}
+                    aria-label={big ? 'Shrink' : 'Enlarge'}
+                    className="rounded p-1 text-white/80 opacity-0 transition-opacity hover:text-white focus-visible:opacity-100 group-hover/proof:opacity-100 pointer-coarse:opacity-100"
+                  >
+                    {big ? <Minimize2 className="size-3.5" /> : <Maximize2 className="size-3.5" />}
+                  </button>
+                  {references && (
+                    <AddReferenceButton
+                      inUse={!!img.keptAs && references.ids.includes(img.keptAs)}
+                      full={references.full}
+                      max={references.max}
+                      onAdd={() => references.onAdd(img.key)}
+                    />
+                  )}
+                </span>
                 {img.keptAs ? (
                   <span className="inline-flex max-w-[70%] items-center gap-1 rounded-md bg-background/90 px-2 py-1 text-[0.6875rem] font-medium text-primary">
                     <Check className="size-3 shrink-0" />
@@ -711,6 +744,59 @@ function DraftBatchView({
         </button>
       )}
     </article>
+  )
+}
+
+/** Puts a draft into this run's references, keeping it to Media first if it isn't kept. */
+function AddReferenceButton({
+  inUse,
+  full,
+  max,
+  onAdd,
+}: {
+  inUse: boolean
+  full: boolean
+  max: number
+  onAdd: () => Promise<void>
+}) {
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  if (inUse) {
+    return (
+      <span className="inline-flex items-center gap-1 rounded-md bg-background/90 px-2 py-1 text-[0.6875rem] font-medium text-primary">
+        <Check className="size-3" /> In references
+      </span>
+    )
+  }
+
+  const add = async () => {
+    setBusy(true)
+    setError(null)
+    try {
+      await onAdd()
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <button
+      type="button"
+      onClick={add}
+      disabled={busy || full}
+      title={error ?? (full ? `This model takes ${max} references. Remove one first.` : 'Use when generating next')}
+      className={cn(
+        'inline-flex items-center gap-1 rounded-md bg-background/90 px-2 py-1 text-[0.6875rem] font-medium shadow-sm transition-[opacity,background-color] hover:bg-background disabled:opacity-60',
+        error ? 'text-destructive' : 'text-foreground',
+        !busy && !error && 'opacity-0 focus-visible:opacity-100 group-hover/proof:opacity-100 pointer-coarse:opacity-100',
+      )}
+    >
+      {busy ? <Loader2 className="size-3 animate-spin motion-reduce:animate-none" /> : <ImagePlus className="size-3" />}
+      {error ? 'Not added' : 'Add to references'}
+    </button>
   )
 }
 
