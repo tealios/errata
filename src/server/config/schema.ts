@@ -110,11 +110,30 @@ export const ErratanetConfigSchema = z
 
 export type ErratanetConfig = z.infer<typeof ErratanetConfigSchema>
 
+/**
+ * Image generation: which provider + model illustrates prose, and the
+ * defaults the illustration panel opens with. Only OpenRouter's Images API
+ * is supported for now. Null provider/model = feature hidden.
+ */
+export const ImageGenerationConfigSchema = z
+  .object({
+    providerId: z.string().nullable().default(null),
+    modelId: z.string().nullable().default(null),
+    /** Frame the panel starts on, e.g. "16:9". */
+    defaultAspectRatio: z.string().default('16:9'),
+    /** How many candidates Guided/Freeform make per run. */
+    defaultCount: z.int().min(1).max(4).default(2),
+  })
+  .default({ providerId: null, modelId: null, defaultAspectRatio: '16:9', defaultCount: 2 })
+
+export type ImageGenerationConfig = z.infer<typeof ImageGenerationConfigSchema>
+
 export const GlobalConfigSchema = z.object({
   providers: z.array(ProviderConfigSchema).default([]),
   defaultProviderId: z.string().nullable().default(null),
   sharing: SharingConfigSchema,
   erratanet: ErratanetConfigSchema,
+  imageGeneration: ImageGenerationConfigSchema,
 })
 
 export type GlobalConfig = z.infer<typeof GlobalConfigSchema>

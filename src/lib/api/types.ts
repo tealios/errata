@@ -55,6 +55,8 @@ export interface StoryMeta {
     guidedContinuePrompt?: string
     guidedSceneSettingPrompt?: string
     guidedSuggestPrompt?: string
+    /** House style appended to every illustration prompt. */
+    imageStyle?: string
     disableThinking?: boolean
     expandThoughtsByDefault?: boolean
     /** erratanet provenance: installed-from pack and/or where this story is published. */

@@ -1,0 +1,169 @@
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
+import { createTempDir, makeTestSettings } from '../setup'
+import { createApp } from '@/server/api'
+import { createStory, createFragment, getFragment, listFragments } from '@/server/fragments/storage'
+import { getGlobalConfig, saveGlobalConfig } from '@/server/config/storage'
+import type { Fragment } from '@/server/fragments/schema'
+
+const { generateImagesMock, writePromptMock } = vi.hoisted(() => ({
+  generateImagesMock: vi.fn(),
+  writePromptMock: vi.fn(),
+}))
+
+vi.mock('@/server/images/openrouter', async (orig) => ({
+  ...(await orig<typeof import('@/server/images/openrouter')>()),
+  generateImages: generateImagesMock,
+  getImageModelInfo: vi.fn(async () => ({ id: 'img/model', name: 'Img', aspectRatios: ['16:9'], maxPerRequest: 1, supportsReferences: false })),
+}))
+
+vi.mock('@/server/images/prompt', async (orig) => ({
+  ...(await orig<typeof import('@/server/images/prompt')>()),
+  writeIllustrationPrompt: writePromptMock,
+}))
+
+const PNG = 'data:image/png;base64,iVBORw0KGgo='
+
+function prose(id: string, content: string): Fragment {
+  const now = new Date().toISOString()
+  return {
+    id, type: 'prose', name: id, description: '', content, tags: [], refs: [], sticky: false,
+    placement: 'user', createdAt: now, updatedAt: now, order: 0, meta: {}, archived: false, version: 1, versions: [],
+  }
+}
+
+describe('image routes', () => {
+  let dataDir: string
+  let cleanup: () => Promise<void>
+  let app: ReturnType<typeof createApp>
+  const storyId = 'story-img'
+
+  const call = (path: string, init?: RequestInit) =>
+    app.fetch(new Request(`http://localhost/api${path}`, {
+      ...init,
+      headers: { 'Content-Type': 'application/json', ...(init?.headers ?? {}) },
+    }))
+
+  async function configure(imageGeneration: Record<string, unknown>) {
+    const config = await getGlobalConfig(dataDir)
+    config.providers.push({
+      id: 'prov-or', name: 'OpenRouter', preset: 'openrouter', baseURL: 'https://openrouter.ai/api/v1',
+      apiKey: 'sk', defaultModel: 'x', enabled: true, customHeaders: {}, modelCapabilities: {}, createdAt: new Date().toISOString(),
+    })
+    config.imageGeneration = { ...config.imageGeneration, ...imageGeneration }
+    await saveGlobalConfig(dataDir, config)
+  }
+
+  beforeEach(async () => {
+    const tmp = await createTempDir()
+    dataDir = tmp.path
+    cleanup = tmp.cleanup
+    app = createApp(dataDir)
+    generateImagesMock.mockReset()
+    writePromptMock.mockReset()
+    await createStory(dataDir, {
+      id: storyId, name: 'Img', description: '', coverImage: null, summary: '',
+      createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(),
+      settings: makeTestSettings({ imageStyle: 'Ink wash.' }),
+    })
+    await createFragment(dataDir, storyId, prose('pr-lamp', 'She lit the lamp.'))
+  })
+  afterEach(async () => { await cleanup() })
+
+  it('reports unavailable until a provider and model are chosen', async () => {
+    let res = await call('/config/image-generation')
+    expect(await res.json()).toMatchObject({ available: false, reason: 'no-provider' })
+
+    await configure({ providerId: 'prov-or' })
+    res = await call('/config/image-generation')
+    const status = await res.json()
+    expect(status).toMatchObject({ available: false, reason: 'no-model' })
+    expect(status.eligibleProviders).toEqual([{ id: 'prov-or', name: 'OpenRouter' }])
+
+    res = await call('/config/image-generation', { method: 'PUT', body: JSON.stringify({ modelId: 'img/model', defaultCount: 3 }) })
+    expect(await res.json()).toMatchObject({ modelId: 'img/model', defaultCount: 3 })
+    res = await call('/config/image-generation')
+    expect(await res.json()).toMatchObject({ available: true, model: { id: 'img/model' } })
+  })
+
+  it('refuses to generate when unconfigured', async () => {
+    const res = await call(`/stories/${storyId}/images/generate`, { method: 'POST', body: JSON.stringify({ fragmentId: 'pr-lamp', mode: 'guided' }) })
+    expect(res.status).toBe(409)
+  })
+
+  it('guided: librarian writes the prompt, then the model draws', async () => {
+    await configure({ providerId: 'prov-or', modelId: 'img/model' })
+    writePromptMock.mockResolvedValue('A woman lights a brass lamp.\n\nInk wash.')
+    generateImagesMock.mockResolvedValue({ images: [{ dataUrl: PNG, mediaType: 'image/png' }, { dataUrl: PNG, mediaType: 'image/png' }] })
+
+    const res = await call(`/stories/${storyId}/images/generate`, {
+      method: 'POST',
+      body: JSON.stringify({ fragmentId: 'pr-lamp', mode: 'guided', guidance: 'close on her hands', count: 2, aspectRatio: '16:9' }),
+    })
+    expect(res.status).toBe(200)
+    const data = await res.json()
+    expect(data.images).toHaveLength(2)
+    expect(data.prompt).toContain('brass lamp')
+    expect(writePromptMock).toHaveBeenCalledWith(dataDir, storyId, 'pr-lamp', 'close on her hands')
+    expect(generateImagesMock.mock.calls[0][0]).toMatchObject({ modelId: 'img/model', count: 2, aspectRatio: '16:9' })
+  })
+
+  it('regenerating with a known prompt skips the librarian but keeps house style', async () => {
+    await configure({ providerId: 'prov-or', modelId: 'img/model' })
+    generateImagesMock.mockResolvedValue({ images: [{ dataUrl: PNG, mediaType: 'image/png' }] })
+    const res = await call(`/stories/${storyId}/images/generate`, {
+      method: 'POST', body: JSON.stringify({ fragmentId: 'pr-lamp', mode: 'guided', prompt: 'A lamp.' }),
+    })
+    expect((await res.json()).prompt).toBe('A lamp.\n\nInk wash.')
+    expect(writePromptMock).not.toHaveBeenCalled()
+  })
+
+  it('freeform uses the prompt verbatim and requires one', async () => {
+    await configure({ providerId: 'prov-or', modelId: 'img/model' })
+    generateImagesMock.mockResolvedValue({ images: [{ dataUrl: PNG, mediaType: 'image/png' }] })
+    let res = await call(`/stories/${storyId}/images/generate`, { method: 'POST', body: JSON.stringify({ fragmentId: 'pr-lamp', mode: 'freeform' }) })
+    expect(res.status).toBe(422)
+    res = await call(`/stories/${storyId}/images/generate`, { method: 'POST', body: JSON.stringify({ fragmentId: 'pr-lamp', mode: 'freeform', prompt: 'Just a moon.' }) })
+    expect((await res.json()).prompt).toBe('Just a moon.')
+  })
+
+  it('attach saves an image fragment and appends it to the passage refs', async () => {
+    for (const prompt of ['First lamp', 'Second lamp']) {
+      const res = await call(`/stories/${storyId}/images/attach`, {
+        method: 'POST', body: JSON.stringify({ fragmentId: 'pr-lamp', dataUrl: PNG, prompt, mode: 'guided', aspectRatio: '16:9' }),
+      })
+      expect(res.status).toBe(200)
+    }
+    const images = await listFragments(dataDir, storyId, 'image')
+    expect(images).toHaveLength(2)
+    expect(images[0].content).toBe(PNG)
+    expect(images[0].tags).toEqual(['illustration'])
+    expect(images[0].meta.illustration).toMatchObject({ mode: 'guided', sourceFragmentId: 'pr-lamp' })
+    const passage = await getFragment(dataDir, storyId, 'pr-lamp')
+    expect((passage!.meta.visualRefs as unknown[]).length).toBe(2)
+  })
+
+  it('attach rejects non-image data', async () => {
+    const res = await call(`/stories/${storyId}/images/attach`, {
+      method: 'POST', body: JSON.stringify({ fragmentId: 'pr-lamp', dataUrl: 'data:text/plain;base64,QQ==', prompt: 'x', mode: 'guided' }),
+    })
+    expect(res.status).toBe(422)
+  })
+
+  it('auto writes, draws one, and attaches it', async () => {
+    await configure({ providerId: 'prov-or', modelId: 'img/model', defaultAspectRatio: '3:2' })
+    writePromptMock.mockResolvedValue('A lamp in the dark.')
+    generateImagesMock.mockResolvedValue({ images: [{ dataUrl: PNG, mediaType: 'image/png' }], cost: 0.03 })
+    const res = await call(`/stories/${storyId}/images/auto`, { method: 'POST', body: JSON.stringify({ fragmentId: 'pr-lamp' }) })
+    expect(res.status).toBe(200)
+    const data = await res.json()
+    expect(data.image.type).toBe('image')
+    expect(generateImagesMock.mock.calls[0][0]).toMatchObject({ count: 1, aspectRatio: '3:2' })
+    const passage = await getFragment(dataDir, storyId, 'pr-lamp')
+    expect(passage!.meta.visualRefs).toEqual([{ fragmentId: data.image.id, kind: 'image' }])
+  })
+
+  it('story settings accept a house style', async () => {
+    const res = await call(`/stories/${storyId}/settings`, { method: 'PATCH', body: JSON.stringify({ imageStyle: '  Oil on linen.  ' }) })
+    expect((await res.json()).settings.imageStyle).toBe('Oil on linen.')
+  })
+})

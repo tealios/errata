@@ -1,6 +1,6 @@
 import { promises as fs } from 'node:fs'
 import { join } from 'node:path'
-import { GlobalConfigSchema, type GlobalConfig, type ProviderConfig, type SharingConfig, type ErratanetConfig } from './schema'
+import { GlobalConfigSchema, type GlobalConfig, type ProviderConfig, type SharingConfig, type ErratanetConfig, type ImageGenerationConfig } from './schema'
 import { writeJsonAtomic } from '../fs-utils'
 
 function configPath(dataDir: string): string {
@@ -36,6 +36,20 @@ export async function updateErratanetConfig(dataDir: string, patch: Partial<Erra
   config.erratanet = { ...config.erratanet, ...patch }
   await saveGlobalConfig(dataDir, config)
   return config.erratanet
+}
+
+export async function getImageGenerationConfig(dataDir: string): Promise<ImageGenerationConfig> {
+  return (await getGlobalConfig(dataDir)).imageGeneration
+}
+
+export async function updateImageGenerationConfig(
+  dataDir: string,
+  patch: Partial<ImageGenerationConfig>,
+): Promise<ImageGenerationConfig> {
+  const config = await getGlobalConfig(dataDir)
+  config.imageGeneration = { ...config.imageGeneration, ...patch }
+  await saveGlobalConfig(dataDir, config)
+  return config.imageGeneration
 }
 
 export async function saveGlobalConfig(dataDir: string, config: GlobalConfig): Promise<void> {
