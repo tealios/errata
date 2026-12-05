@@ -33,6 +33,28 @@ export function resolveProvider(
   return globalConfig?.defaultProviderId ?? null
 }
 
+/**
+ * The model a role will actually run, mirroring the server's resolution: the
+ * first model id along the fallback chain up to (and including) the first
+ * role that sets a provider, else that provider's default model.
+ */
+export function resolveModel(
+  roleKey: string,
+  settings: StoryMeta['settings'],
+  globalConfig: GlobalConfigSafe | null,
+): string | null {
+  const overrides = settings.modelOverrides ?? {}
+  let modelId: string | null = null
+  for (const r of getModelFallbackChain(roleKey)) {
+    const o = overrides[r]
+    if (!modelId && o?.modelId) modelId = o.modelId
+    if (o?.providerId) break
+  }
+  if (modelId) return modelId
+  const providerId = resolveProvider(roleKey, settings, globalConfig)
+  return globalConfig?.providers.find((p) => p.id === providerId)?.defaultModel || null
+}
+
 /** Resolve the inherited temperature for a role by walking the fallback chain, then falling back to the provider-level temperature */
 export function resolveInheritedTemperature(
   roleKey: string,
