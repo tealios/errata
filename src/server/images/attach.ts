@@ -22,6 +22,8 @@ export interface IllustrationMeta {
   aspectRatio?: string
   sourceFragmentId: string
   guidance?: string
+  /** Image fragment ids sent as references for this image. */
+  referenceIds?: string[]
 }
 
 /** Image payloads are larger than chat attachments; allow up to 20 MB. */
@@ -76,6 +78,7 @@ export async function attachIllustration(
           mode: info.mode,
           ...(info.aspectRatio ? { aspectRatio: info.aspectRatio } : {}),
           ...(info.guidance ? { guidance: info.guidance } : {}),
+          ...(info.referenceIds?.length ? { referenceIds: info.referenceIds } : {}),
           sourceFragmentId: info.sourceFragmentId,
           createdAt: now,
         },

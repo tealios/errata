@@ -22,6 +22,8 @@ export interface ImageModelInfo {
   maxPerRequest: number
   /** Accepts reference images (`input_references`). */
   supportsReferences: boolean
+  /** Most reference images one request may carry; 0 = none. */
+  maxReferences: number
   created?: number
   /** What one output image costs, in the unit OpenRouter bills it. */
   price?: ImagePrice
@@ -162,6 +164,7 @@ export function normalizeImageModels(raw: RawImageModel[]): ImageModelInfo[] {
       maxPerRequest,
       // A model whose references are mandatory (min ≥ 1) is an editor, not a generator.
       supportsReferences: !!refs && !(typeof refs.min === 'number' && refs.min >= 1),
+      maxReferences: refs && typeof refs.max === 'number' && refs.max > 0 ? Math.min(16, Math.floor(refs.max)) : 0,
       ...(typeof m.created === 'number' ? { created: m.created } : {}),
     })
   }
@@ -258,6 +261,8 @@ export interface GenerateImagesOptions {
   prompt: string
   count: number
   aspectRatio?: string | null
+  /** Reference image URLs (http(s) or data:image/…), in priority order. */
+  references?: string[]
   signal?: AbortSignal
 }
 
@@ -268,6 +273,9 @@ export async function generateImages(opts: GenerateImagesOptions): Promise<Gener
   const aspectRatio = opts.aspectRatio && (!info || info.aspectRatios.includes(opts.aspectRatio))
     ? opts.aspectRatio
     : undefined
+
+  // References only go to models that take them, and never more than they take.
+  const references = info && info.maxReferences > 0 ? (opts.references ?? []).slice(0, info.maxReferences) : []
 
   const runOne = async (n: number): Promise<GenerateImagesResult> => {
     const signal = withTimeout(opts.signal, REQUEST_TIMEOUT_MS)
@@ -280,6 +288,9 @@ export async function generateImages(opts: GenerateImagesOptions): Promise<Gener
         prompt: opts.prompt,
         ...(n > 1 ? { n } : {}),
         ...(aspectRatio ? { aspect_ratio: aspectRatio } : {}),
+        ...(references.length > 0
+          ? { input_references: references.map((url) => ({ type: 'image_url', image_url: { url } })) }
+          : {}),
         response_format: 'b64_json',
       }),
     })

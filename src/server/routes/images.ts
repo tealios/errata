@@ -1,7 +1,11 @@
 import { Elysia, t } from 'elysia'
 import { getGlobalConfig, updateImageGenerationConfig } from '../config/storage'
 import type { GlobalConfig, ProviderConfig } from '../config/schema'
-import { getFragment, getStory } from '../fragments/storage'
+import { createFragment, getFragment, getStory, updateStory } from '../fragments/storage'
+import type { Fragment } from '../fragments/schema'
+import { generateFragmentId } from '@/lib/fragment-ids'
+import { parseImageDataUrl, MAX_ATTACHMENT_BYTES } from '../attachments/storage'
+import { withKeyLock } from '../async-lock'
 import {
   generateImages,
   getImageModelInfo,
@@ -11,9 +15,43 @@ import {
 } from '../images/openrouter'
 import { withHouseStyle, writeIllustrationPrompt } from '../images/prompt'
 import { attachIllustration } from '../images/attach'
+import {
+  defaultReferenceIds,
+  loadReferenceCatalog,
+  referenceNote,
+  resolveReferences,
+  type ResolvedReference,
+} from '../images/references'
 import { createLogger } from '../logging'
 
 const logger = createLogger('images')
+
+const MAX_STORY_REFERENCES = 8
+
+/**
+ * The references a run will actually send: the requested ids (or the
+ * passage's defaults when none were given), resolved and cut to what the
+ * model accepts. Models without reference support get none.
+ */
+async function pickReferences(
+  dataDir: string,
+  storyId: string,
+  passageId: string,
+  setup: { provider: ProviderConfig; modelId: string },
+  requested?: string[],
+): Promise<ResolvedReference[]> {
+  const info = await getImageModelInfo(setup.provider, setup.modelId)
+  const max = info?.maxReferences ?? 0
+  if (max === 0) return []
+  const ids = requested ?? await defaultReferenceIds(dataDir, storyId, passageId)
+  if (ids.length === 0) return []
+  return (await resolveReferences(dataDir, storyId, ids)).slice(0, max)
+}
+
+function withReferenceNote(prompt: string, refs: ResolvedReference[]): string {
+  const note = referenceNote(refs)
+  return note ? `${prompt}\n\n${note}` : prompt
+}
 
 /** The story's house style, placed at the start or end of a brief. */
 async function applyHouseStyle(dataDir: string, storyId: string, prompt: string): Promise<string> {
@@ -152,8 +190,10 @@ export function imageRoutes(dataDir: string) {
 
         // `prompt` is the brief the author sees and edits; `sentPrompt` is what
         // the model gets, with the house style at the story's chosen end.
-        const sentPrompt = body.applyStyle === false ? prompt : await applyHouseStyle(dataDir, params.storyId, prompt)
-        const styled = sentPrompt !== prompt
+        const styledPrompt = body.applyStyle === false ? prompt : await applyHouseStyle(dataDir, params.storyId, prompt)
+        const styled = styledPrompt !== prompt
+        const refs = await pickReferences(dataDir, params.storyId, body.fragmentId, setup, body.referenceIds)
+        const sentPrompt = withReferenceNote(styledPrompt, refs)
 
         const count = Math.min(MAX_COUNT, Math.max(1, body.count ?? 1))
         requestLogger.info('Generating illustrations', { fragmentId: body.fragmentId, mode: body.mode, count, modelId: setup.modelId })
@@ -163,8 +203,9 @@ export function imageRoutes(dataDir: string) {
           prompt: sentPrompt,
           count,
           aspectRatio: body.aspectRatio,
+          ...(refs.length > 0 ? { references: refs.map((r) => r.url) } : {}),
         })
-        return { prompt, sentPrompt, styled, modelId: setup.modelId, ...result }
+        return { prompt, sentPrompt, styled, referenceIds: refs.map((r) => r.id), modelId: setup.modelId, ...result }
       } catch (err) {
         requestLogger.warn('Illustration failed', { error: err instanceof Error ? err.message : String(err) })
         return fail(set, err)
@@ -177,6 +218,8 @@ export function imageRoutes(dataDir: string) {
         guidance: t.Optional(t.String()),
         prompt: t.Optional(t.String()),
         applyStyle: t.Optional(t.Boolean()),
+        /** Image fragment ids. Omit for the passage's defaults; [] for none. */
+        referenceIds: t.Optional(t.Array(t.String(), { maxItems: 16 })),
         count: t.Optional(t.Integer({ minimum: 1, maximum: MAX_COUNT })),
         aspectRatio: t.Optional(t.String()),
       }),
@@ -191,6 +234,7 @@ export function imageRoutes(dataDir: string) {
           mode: body.mode,
           aspectRatio: body.aspectRatio,
           guidance: body.guidance,
+          referenceIds: body.referenceIds,
           sourceFragmentId: body.fragmentId,
         })
       } catch (err) {
@@ -208,7 +252,65 @@ export function imageRoutes(dataDir: string) {
         modelId: t.Optional(t.String()),
         aspectRatio: t.Optional(t.String()),
         guidance: t.Optional(t.String()),
+        referenceIds: t.Optional(t.Array(t.String())),
       }),
+    })
+
+    .get('/stories/:storyId/images/references', async ({ params, query, set }) => {
+      try {
+        return await loadReferenceCatalog(dataDir, params.storyId, query.fragmentId || undefined)
+      } catch (err) {
+        return fail(set, err)
+      }
+    }, {
+      detail: { summary: 'Images usable as illustration references: story references and images linked to fragments' },
+      query: t.Object({ fragmentId: t.Optional(t.String()) }),
+    })
+
+    .post('/stories/:storyId/images/references', async ({ params, body, set }) => {
+      const parsed = parseImageDataUrl(body.dataUrl)
+      if (!parsed || parsed.bytes.length > MAX_ATTACHMENT_BYTES) {
+        set.status = 422
+        return { error: parsed ? 'Image too large (10 MB max)' : 'Use a PNG, JPEG, WebP or GIF image' }
+      }
+      return withKeyLock(`story-settings:${params.storyId}`, async () => {
+        const story = await getStory(dataDir, params.storyId)
+        if (!story) {
+          set.status = 404
+          return { error: 'Story not found' }
+        }
+        const current = story.settings.imageReferences ?? []
+        if (current.length >= MAX_STORY_REFERENCES) {
+          set.status = 422
+          return { error: `A story holds up to ${MAX_STORY_REFERENCES} reference images` }
+        }
+        const now = new Date().toISOString()
+        const image: Fragment = {
+          id: generateFragmentId('image'),
+          type: 'image',
+          name: body.name?.trim().slice(0, 100) || 'Reference image',
+          description: 'Reference image for illustrations.',
+          content: body.dataUrl,
+          tags: ['reference'],
+          refs: [],
+          sticky: false,
+          placement: 'user',
+          createdAt: now,
+          updatedAt: now,
+          order: 0,
+          meta: {},
+          archived: false,
+          version: 1,
+          versions: [],
+        }
+        await createFragment(dataDir, params.storyId, image)
+        const settings = { ...story.settings, imageReferences: [...current, image.id] }
+        await updateStory(dataDir, { ...story, settings, updatedAt: now })
+        return { image, settings }
+      })
+    }, {
+      detail: { summary: 'Upload a story reference image (saved as an image fragment)' },
+      body: t.Object({ dataUrl: t.String(), name: t.Optional(t.String({ maxLength: 200 })) }),
     })
 
     .post('/stories/:storyId/images/auto', async ({ params, body, set }) => {
@@ -217,7 +319,8 @@ export function imageRoutes(dataDir: string) {
         const setup = await requireSetup(dataDir)
         const config = await getGlobalConfig(dataDir)
         const brief = await writeIllustrationPrompt(dataDir, params.storyId, body.fragmentId)
-        const prompt = await applyHouseStyle(dataDir, params.storyId, brief)
+        const refs = await pickReferences(dataDir, params.storyId, body.fragmentId, setup)
+        const prompt = withReferenceNote(await applyHouseStyle(dataDir, params.storyId, brief), refs)
         const aspectRatio = config.imageGeneration.defaultAspectRatio
         requestLogger.info('Auto-illustrating', { fragmentId: body.fragmentId, modelId: setup.modelId })
         const { images, cost } = await generateImages({
@@ -226,6 +329,7 @@ export function imageRoutes(dataDir: string) {
           prompt,
           count: 1,
           aspectRatio,
+          ...(refs.length > 0 ? { references: refs.map((r) => r.url) } : {}),
         })
         const attached = await attachIllustration(dataDir, params.storyId, images[0].dataUrl, {
           prompt,
@@ -233,6 +337,7 @@ export function imageRoutes(dataDir: string) {
           mode: 'auto',
           aspectRatio,
           sourceFragmentId: body.fragmentId,
+          referenceIds: refs.map((r) => r.id),
         })
         return { ...attached, prompt, ...(cost !== undefined ? { cost } : {}) }
       } catch (err) {

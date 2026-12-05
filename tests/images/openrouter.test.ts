@@ -140,6 +140,30 @@ describe('openrouter images', () => {
     expect(body.n).toBeUndefined()
   })
 
+  it('sends reference images up to the model limit, and none to a model without references', async () => {
+    fetchMock.mockImplementation(async (url: string) => {
+      if (url.endsWith('/images/models')) return jsonResponse(catalog)
+      return jsonResponse({ data: [{ b64_json: 'QUJD' }] })
+    })
+    const refs = Array.from({ length: 6 }, (_, i) => `data:image/png;base64,R${i}`)
+    await generateImages({ provider, modelId: 'google/one-at-a-time', prompt: 'p', count: 1, references: refs })
+    let post = fetchMock.mock.calls.filter(([u]) => String(u).endsWith('/images')).at(-1)!
+    let body = JSON.parse(post[1].body)
+    expect(body.input_references).toHaveLength(4)
+    expect(body.input_references[0]).toEqual({ type: 'image_url', image_url: { url: 'data:image/png;base64,R0' } })
+
+    await generateImages({ provider, modelId: 'openai/batcher', prompt: 'p', count: 1, references: refs })
+    post = fetchMock.mock.calls.filter(([u]) => String(u).endsWith('/images')).at(-1)!
+    body = JSON.parse(post[1].body)
+    expect(body.input_references).toBeUndefined()
+  })
+
+  it('reads the reference limit from the catalog', () => {
+    const [batcher, one] = normalizeImageModels(catalog.data.slice(0, 2))
+    expect(one.maxReferences).toBe(4)
+    expect(batcher.maxReferences).toBe(0)
+  })
+
   it('drops an aspect ratio the model does not list and batches n', async () => {
     fetchMock.mockImplementation(async (url: string) => {
       if (url.endsWith('/images/models')) return jsonResponse(catalog)

@@ -13,7 +13,7 @@ const { generateImagesMock, writePromptMock } = vi.hoisted(() => ({
 vi.mock('@/server/images/openrouter', async (orig) => ({
   ...(await orig<typeof import('@/server/images/openrouter')>()),
   generateImages: generateImagesMock,
-  getImageModelInfo: vi.fn(async () => ({ id: 'img/model', name: 'Img', aspectRatios: ['16:9'], maxPerRequest: 1, supportsReferences: false })),
+  getImageModelInfo: vi.fn(async () => ({ id: 'img/model', name: 'Img', aspectRatios: ['16:9'], maxPerRequest: 1, supportsReferences: true, maxReferences: 2 })),
 }))
 
 vi.mock('@/server/images/prompt', async (orig) => ({
@@ -166,6 +166,88 @@ describe('image routes', () => {
       method: 'POST', body: JSON.stringify({ fragmentId: 'pr-lamp', dataUrl: 'data:text/plain;base64,QQ==', prompt: 'x', mode: 'guided' }),
     })
     expect(res.status).toBe(422)
+  })
+
+  describe('references', () => {
+    async function seedCast() {
+      await createFragment(dataDir, storyId, { ...prose('im-mara', PNG), type: 'image', name: 'Mara portrait' })
+      await createFragment(dataDir, storyId, { ...prose('im-hall', PNG), type: 'image', name: 'Hall' })
+      await createFragment(dataDir, storyId, { ...prose('im-extra', PNG), type: 'image', name: 'Extra' })
+      await createFragment(dataDir, storyId, {
+        ...prose('ch-mara', 'Tall.'), type: 'character', name: 'Mara', meta: { visualRefs: [{ fragmentId: 'im-mara', kind: 'image' }] },
+      })
+      await createFragment(dataDir, storyId, prose('pr-mara', 'Mara lit the lamp.'))
+    }
+
+    it('lists reference candidates for a passage', async () => {
+      await seedCast()
+      const res = await call(`/stories/${storyId}/images/references?fragmentId=pr-mara`)
+      expect(res.status).toBe(200)
+      const data = await res.json()
+      expect(data.suggested).toEqual(['im-mara'])
+      expect(data.sources.map((s: { fragmentId: string }) => s.fragmentId)).toEqual(['ch-mara'])
+    })
+
+    it('sends chosen references, capped at the model limit, and names them in the prompt', async () => {
+      await configure({ providerId: 'prov-or', modelId: 'img/model' })
+      await seedCast()
+      generateImagesMock.mockResolvedValue({ images: [{ dataUrl: PNG, mediaType: 'image/png' }] })
+      const res = await call(`/stories/${storyId}/images/generate`, {
+        method: 'POST',
+        body: JSON.stringify({ fragmentId: 'pr-mara', mode: 'freeform', prompt: 'A lamp.', referenceIds: ['im-mara', 'im-hall', 'im-extra'] }),
+      })
+      const data = await res.json()
+      expect(data.referenceIds).toEqual(['im-mara', 'im-hall'])
+      const args = generateImagesMock.mock.calls[0][0]
+      expect(args.references).toEqual([PNG, PNG])
+      expect(args.prompt).toBe('A lamp.\n\nInk wash.\n\nReference images, in order: 1. Mara. 2. Hall.')
+    })
+
+    it('sends no references for an empty list, and the defaults when omitted', async () => {
+      await configure({ providerId: 'prov-or', modelId: 'img/model' })
+      await seedCast()
+      generateImagesMock.mockResolvedValue({ images: [{ dataUrl: PNG, mediaType: 'image/png' }] })
+      await call(`/stories/${storyId}/images/generate`, {
+        method: 'POST', body: JSON.stringify({ fragmentId: 'pr-mara', mode: 'freeform', prompt: 'A lamp.', referenceIds: [] }),
+      })
+      expect(generateImagesMock.mock.calls[0][0].references).toBeUndefined()
+      await call(`/stories/${storyId}/images/generate`, {
+        method: 'POST', body: JSON.stringify({ fragmentId: 'pr-mara', mode: 'freeform', prompt: 'A lamp.' }),
+      })
+      expect(generateImagesMock.mock.calls[1][0].references).toEqual([PNG])
+    })
+
+    it('auto uses passage characters and story references', async () => {
+      await configure({ providerId: 'prov-or', modelId: 'img/model' })
+      await seedCast()
+      await call(`/stories/${storyId}/settings`, { method: 'PATCH', body: JSON.stringify({ imageReferences: ['im-hall'] }) })
+      writePromptMock.mockResolvedValue('A lamp.')
+      generateImagesMock.mockResolvedValue({ images: [{ dataUrl: PNG, mediaType: 'image/png' }] })
+      await call(`/stories/${storyId}/images/auto`, { method: 'POST', body: JSON.stringify({ fragmentId: 'pr-mara' }) })
+      expect(generateImagesMock.mock.calls[0][0].references).toEqual([PNG, PNG])
+      const kept = (await listFragments(dataDir, storyId, 'image')).find((f) => f.tags.includes('illustration'))!
+      expect((kept.meta.illustration as { referenceIds?: string[] }).referenceIds).toEqual(['im-mara', 'im-hall'])
+    })
+
+    it('uploads a story reference as an image fragment', async () => {
+      let res = await call(`/stories/${storyId}/images/references`, {
+        method: 'POST', body: JSON.stringify({ dataUrl: PNG, name: 'Palette card' }),
+      })
+      expect(res.status).toBe(200)
+      const data = await res.json()
+      expect(data.image).toMatchObject({ type: 'image', name: 'Palette card', tags: ['reference'] })
+      expect(data.settings.imageReferences).toEqual([data.image.id])
+
+      res = await call(`/stories/${storyId}/images/references`, {
+        method: 'POST', body: JSON.stringify({ dataUrl: 'data:text/plain;base64,QQ==' }),
+      })
+      expect(res.status).toBe(422)
+    })
+
+    it('story settings accept reference ids', async () => {
+      const res = await call(`/stories/${storyId}/settings`, { method: 'PATCH', body: JSON.stringify({ imageReferences: ['im-a', 'im-b'] }) })
+      expect((await res.json()).settings.imageReferences).toEqual(['im-a', 'im-b'])
+    })
   })
 
   it('auto writes, draws one, and attaches it', async () => {
