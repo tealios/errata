@@ -221,20 +221,20 @@ function LLMSection({ story, globalConfig, updateMutation, onManageProviders }: 
           <CircleHelp className="size-3" />
         </button>
       </div>
+      <button
+        type="button"
+        onClick={onManageProviders}
+        className="w-full mb-2 flex items-center justify-between px-3 py-2.5 rounded-lg border border-primary/30 bg-primary/[0.06] text-[0.8125rem] font-medium text-foreground/90 hover:bg-primary/10 hover:border-primary/50 transition-colors"
+        data-component-id="settings-manage-providers"
+      >
+        <span className="flex items-center gap-2">
+          <Settings2 className="size-3.5 text-primary/80" />
+          Manage providers
+        </span>
+        <ChevronRight className="size-3.5 text-muted-foreground" />
+      </button>
       <div className="rounded-lg border border-border/30 divide-y divide-border/20">
         {visibleRoles.map(role => renderRow(role, role.key.startsWith('generation.')))}
-        <button
-          type="button"
-          onClick={onManageProviders}
-          className="w-full flex items-center justify-between px-3 py-2 text-[0.6875rem] text-muted-foreground hover:text-foreground/60 hover:bg-accent/20 transition-colors rounded-b-lg"
-          data-component-id="settings-manage-providers"
-        >
-          <span className="flex items-center gap-1.5">
-            <Settings2 className="size-3" />
-            Manage providers
-          </span>
-          <ChevronRight className="size-3" />
-        </button>
       </div>
     </div>
   )
