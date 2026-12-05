@@ -315,6 +315,8 @@ function StoryEditorPage() {
     setPluginCloseReturnSection(null)
     setActiveSection(section)
     if (section === null) {
+      // "Story" is also the way back out of full-view screens like Image Generation.
+      setMainView((v) => (v === 'image-studio' ? 'prose' : v))
       setSelectedFragment((prev) => {
         if (prev || editorMode !== 'view') {
           notifyPluginPanelClose({ panel: 'fragment-editor' }, { storyId })
@@ -741,7 +743,7 @@ function StoryEditorPage() {
             }}
           />
         ) : mainView === 'image-studio' ? (
-          <ImageStudio storyId={storyId} onClose={() => setMainView('prose')} />
+          <ImageStudio storyId={storyId} />
         ) : (
           <CharacterChatView
             storyId={storyId}

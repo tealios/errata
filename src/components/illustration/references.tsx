@@ -163,7 +163,7 @@ export function SheetReferences({
         </ol>
       ) : (
         <p className="text-[0.6875rem] leading-snug text-muted-foreground">
-          {hasAny ? 'None this run. The prompt alone carries the likeness.' : 'Attach an image to a character or place and it can steer the likeness here.'}
+          {hasAny ? 'None this run.' : 'Attach an image to a character or place and it can steer the likeness here.'}
         </p>
       )}
 

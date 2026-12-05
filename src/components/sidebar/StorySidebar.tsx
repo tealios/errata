@@ -196,6 +196,19 @@ export function StorySidebar({
                   </SidebarMenuButton>
                 </SidebarMenuItem>
               )}
+              {onOpenImageStudio && (
+                <SidebarMenuItem>
+                  <SidebarMenuButton
+                    isActive={!!imageStudioActive}
+                    onClick={() => { onOpenImageStudio(); dismissMobileSheet() }}
+                    tooltip="Image Generation"
+                    data-component-id="sidebar-section-image-generation"
+                  >
+                    <Palette className="size-4" />
+                    <span>Image Generation</span>
+                  </SidebarMenuButton>
+                </SidebarMenuItem>
+              )}
               <SidebarMenuItem>
                 <SidebarMenuButton
                   isActive={activeSection === 'story-info'}
@@ -339,20 +352,6 @@ export function StorySidebar({
                     <ChevronRight className="ml-auto size-3.5 text-muted-foreground" />
                   </SidebarMenuButton>
                 </SidebarMenuItem>
-
-                {onOpenImageStudio && (
-                  <SidebarMenuItem>
-                    <SidebarMenuButton
-                      isActive={!!imageStudioActive}
-                      onClick={() => { onOpenImageStudio(); dismissMobileSheet() }}
-                      tooltip="Image Generation"
-                      data-component-id="sidebar-section-image-generation"
-                    >
-                      <Palette className="size-4" />
-                      <span>Image Generation</span>
-                    </SidebarMenuButton>
-                  </SidebarMenuItem>
-                )}
 
                 <SidebarMenuItem key={"media"}>
                   <SidebarMenuButton

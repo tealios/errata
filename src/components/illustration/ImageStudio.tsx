@@ -17,7 +17,6 @@ import { openSettingsAt } from '@/lib/settings-nav'
 import { resolveHeaderImages } from '@/lib/fragment-visuals'
 import { cn } from '@/lib/utils'
 import {
-  closeImageStudio,
   discardDraft,
   dismissPendingDraw,
   keepDraft,
@@ -31,7 +30,7 @@ import {
   type PendingDraw,
   type StudioMode,
 } from '@/lib/illustrate'
-import { FrameGlyph, PassageQuote, Rosette, framesFor, ratioValue, shortModelName } from './parts'
+import { FrameGlyph, Rosette, framesFor, ratioValue, shortModelName } from './parts'
 import { SheetReferences, useReferenceSelection } from './references'
 import { FragmentPicker, fragmentLabel, useSubjectFragments } from './FragmentPicker'
 import { KindGlyph } from './kind-glyphs'
@@ -70,28 +69,14 @@ function since(iso: string): string {
  * other). Fills the main view beside the left navigation; the brief on the
  * left, saved drafts on the right.
  */
-export function ImageStudio({ storyId, onClose }: { storyId: string; onClose: () => void }) {
+export function ImageStudio({ storyId }: { storyId: string }) {
   const studio = useIllustrateState((s) => s.studio)
   const { data: status, isLoading: statusLoading } = useImageGenerationStatus()
-
-  const close = () => {
-    closeImageStudio()
-    onClose()
-  }
 
   return (
     <div className="flex h-full min-h-0 flex-col bg-background" data-component-id="image-studio">
       <header className="flex items-center gap-4 border-b border-border/30 py-3 pl-14 pr-3 md:pl-8">
         <h1 className="font-display text-[1.75rem] leading-none tracking-tight">Image Generation</h1>
-        <span className="ml-auto" />
-        <button
-          type="button"
-          onClick={close}
-          className="inline-flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-[0.75rem] text-muted-foreground transition-colors hover:bg-accent/60 hover:text-foreground"
-          data-component-id="image-studio-close"
-        >
-          <X className="size-3.5" /> Back to the story
-        </button>
       </header>
 
       {statusLoading ? null : !status?.available ? (
@@ -167,7 +152,6 @@ function StudioBody({
   const promptRef = useRef<HTMLTextAreaElement>(null)
 
   const houseStyle = story?.settings.imageStyle?.trim() ?? ''
-  const stylePlacement = story?.settings.imageStylePlacement ?? 'end'
 
   // Each kind has a natural frame; follow it until the author picks one.
   useEffect(() => {
@@ -289,12 +273,6 @@ function StudioBody({
               autoFocus
             />
           )}
-          {subject?.type === 'prose' && subject.content.trim() && <PassageQuote text={subject.content.trim()} className="max-h-32" />}
-          {subject && subject.type !== 'prose' && (subject.content || subject.description).trim() && (
-            <p className="line-clamp-3 font-prose text-[0.875rem] italic leading-snug text-foreground/65">
-              {(subject.content || subject.description).trim()}
-            </p>
-          )}
         </div>
 
         {/* Kind */}
@@ -361,11 +339,6 @@ function StudioBody({
                 placeholder={directionPlaceholder(effectiveKind)}
                 className="w-full resize-y rounded-md border border-border/40 bg-transparent px-3 py-2 font-prose text-[0.9375rem] leading-snug placeholder:text-muted-foreground/60 focus:border-primary/40 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/20"
               />
-              <p className="text-[0.6875rem] leading-snug text-muted-foreground">
-                {subject
-                  ? `The librarian reads ${subjectName} and writes the brief.`
-                  : 'The librarian writes the brief from your direction and the story.'}
-              </p>
             </div>
           ) : (
             <div className="space-y-1.5">
@@ -404,7 +377,6 @@ function StudioBody({
 
         <HouseStyleStrip
           style={houseStyle}
-          placement={stylePlacement}
           on={useStyle}
           onToggle={setUseStyle}
           onEdit={() => openSettingsAt('set-images')}
@@ -474,7 +446,7 @@ function StudioBody({
             data-component-id="image-studio-draw"
           >
             {running && <Loader2 className="size-3.5 animate-spin motion-reduce:animate-none" />}
-            {count === 1 ? 'Draw one' : `Draw ${count}`}
+            Generate
           </button>
           <button
             type="button"
@@ -851,13 +823,11 @@ function MenuItem({ onClick, children }: { onClick: () => void; children: React.
  */
 function HouseStyleStrip({
   style,
-  placement,
   on,
   onToggle,
   onEdit,
 }: {
   style: string
-  placement: 'start' | 'end'
   on: boolean
   onToggle: (on: boolean) => void
   onEdit: () => void
@@ -879,9 +849,6 @@ function HouseStyleStrip({
         <label className="flex cursor-pointer items-center gap-2 text-[0.75rem] font-medium text-foreground/80">
           <input type="checkbox" checked={on} onChange={(e) => onToggle(e.target.checked)} className="size-3.5 accent-[var(--primary)]" />
           House style
-          <span className="text-[0.625rem] font-normal text-muted-foreground">
-            {on ? (placement === 'start' ? 'at the start' : 'at the end') : 'off for this run'}
-          </span>
         </label>
         <button
           type="button"
