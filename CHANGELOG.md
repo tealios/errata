@@ -3,6 +3,22 @@
 All notable changes to Errata are documented here. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); versions are git tags.
 
+## [1.13.1] — 2026-12-05
+
+### Fixed
+- Release builds. v1.13.0 shipped without binaries or installers because a new
+  TanStack Start release broke the Vite build; TanStack is now pinned.
+- Scrolling long stories is much smoother: the passage list no longer
+  re-renders the whole view on every scroll, remembers passage heights, and the
+  outline stops forcing page layout while you scroll.
+- A connection test now says which model answered, how fast, and what it said.
+
+### Changed
+- Provider choice in onboarding and the provider list in settings are plain
+  ruled lists instead of coloured cards.
+- OpenRouter model IDs autocomplete from OpenRouter's public model list, with
+  context size, price, and image support.
+
 ## [1.13.0] — 2026-12-04
 
 ### Added

@@ -1,6 +1,6 @@
 {
   "name": "errata",
-  "version": "1.13.0",
+  "version": "1.13.1",
   "private": true,
   "license": "GPL-2.0",
   "type": "module",
