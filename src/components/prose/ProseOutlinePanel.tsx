@@ -4,6 +4,8 @@ import { api } from '@/lib/api'
 import { Tooltip, TooltipTrigger, TooltipContent } from '@/components/ui/tooltip'
 import { Bookmark, ArrowUpDown, ArrowDown, GripVertical, X } from 'lucide-react'
 import type { Fragment } from '@/lib/api'
+import { resolveHeaderImages, headerFocalPosition } from '@/lib/fragment-visuals'
+import { OutlinePreview } from './OutlinePreview'
 
 interface ProseOutlinePanelProps {
   storyId: string
@@ -15,6 +17,8 @@ interface ProseOutlinePanelProps {
   mobile?: boolean
   /** When provided (mobile), renders a close control in the header. */
   onClose?: () => void
+  /** Image/icon fragments by id, for the passage cover thumbnails. */
+  mediaById?: Map<string, Fragment>
 }
 
 export function ProseOutlinePanel({
@@ -25,6 +29,7 @@ export function ProseOutlinePanel({
   onJump,
   mobile = false,
   onClose,
+  mediaById,
 }: ProseOutlinePanelProps) {
   const activeRef = useRef<HTMLButtonElement>(null)
   const collapsedActiveRef = useRef<HTMLButtonElement>(null)
@@ -121,12 +126,6 @@ export function ProseOutlinePanel({
     const timer = setTimeout(() => revealInScrollParent(el), 140)
     return () => clearTimeout(timer)
   }, [open, activeIndex])
-
-  // Extract a short preview from fragment content
-  const preview = (content: string) => {
-    const line = content.replace(/\n+/g, ' ').trim()
-    return line.length > 60 ? line.slice(0, 60) + '...' : line
-  }
 
   // Track prose numbering (skip markers in the count)
   let proseCounter = 0
@@ -258,6 +257,8 @@ export function ProseOutlinePanel({
 
                 proseCounter++
                 const currentProseNumber = proseCounter
+                const images = mediaById ? resolveHeaderImages(fragment, mediaById) : []
+                const cover = images[0]
 
                 return (
                   <button
@@ -295,14 +296,33 @@ export function ProseOutlinePanel({
                             {fragment.description.slice(0, 50)}{fragment.description.length > 50 ? '...' : ''}
                           </span>
                         )}
-                        <span className={`block text-[0.6875rem] leading-snug font-prose ${
+                        <span className={`block text-[0.6875rem] leading-snug font-prose line-clamp-3 ${
                           isActive
                             ? 'text-foreground/80'
                             : 'text-muted-foreground group-hover/item:text-muted-foreground'
                         }`}>
-                          {preview(fragment.content)}
+                          <OutlinePreview content={fragment.content} />
                         </span>
                       </div>
+                      {cover && (
+                        <span className="relative shrink-0 self-start mt-0.5">
+                          <img
+                            src={cover.imageUrl}
+                            alt=""
+                            loading="lazy"
+                            decoding="async"
+                            className={`block size-10 rounded-sm object-cover ring-1 ring-border/40 transition-opacity ${
+                              isActive ? 'opacity-100' : 'opacity-75 group-hover/item:opacity-100'
+                            }`}
+                            style={{ objectPosition: headerFocalPosition(cover.boundary) }}
+                          />
+                          {images.length > 1 && (
+                            <span className="absolute -bottom-1 -right-1 rounded-sm bg-background/90 px-0.5 text-[0.5625rem] font-mono leading-tight text-muted-foreground ring-1 ring-border/40">
+                              +{images.length - 1}
+                            </span>
+                          )}
+                        </span>
+                      )}
                     </div>
                   </button>
                 )

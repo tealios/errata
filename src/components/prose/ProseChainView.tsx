@@ -764,6 +764,7 @@ export function ProseChainView({
             activeIndex={activeIndex}
             open={outlineOpen ?? true}
             onJump={scrollToIndex}
+            mediaById={mediaById}
           />
         </div>
       )}
@@ -795,6 +796,7 @@ export function ProseChainView({
                 open
                 mobile
                 onClose={() => setMobileTocOpen(false)}
+                mediaById={mediaById}
                 onJump={(i) => { scrollToIndex(i); setMobileTocOpen(false) }}
               />
             </div>
