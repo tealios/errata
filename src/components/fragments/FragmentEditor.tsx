@@ -47,6 +47,7 @@ export function FragmentEditor({
   const [uploadError, setUploadError] = useState<string | null>(null)
   const [copied, setCopied] = useState(false)
   const [showRefine, setShowRefine] = useState(false)
+  const { data: imageGenStatus } = useImageGenerationStatus()
   const [previewVersion, setPreviewVersion] = useState<FragmentVersion | null>(null)
   const contentTextareaRef = useRef<HTMLTextAreaElement>(null)
   const [hasTextSelection, setHasTextSelection] = useState(false)
@@ -486,6 +487,23 @@ export function FragmentEditor({
                 </Button>
               </TooltipTrigger>
               <TooltipContent side="bottom">Refine this fragment with Librarian</TooltipContent>
+            </Tooltip>
+          )}
+          {fragment && !fragment.archived && imageGenStatus?.available && fragment.type !== 'prose' && fragment.type !== 'image' && fragment.type !== 'icon' && (
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  className="h-7 text-xs gap-1"
+                  onClick={() => openImageStudio(storyId, { subjectId: fragment.id })}
+                  data-component-id={fragmentComponentId(fragment, 'generate-image')}
+                >
+                  <Palette className="size-3" />
+                  <span className="hidden sm:inline">Generate Image</span>
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent side="bottom">Open Image Generation on this fragment</TooltipContent>
             </Tooltip>
           )}
           {fragment && !fragment.archived && fragment.type !== 'prose' && (
