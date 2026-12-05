@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Check, Loader2, PenLine, RotateCcw, Trash2, Maximize2, Minimize2 } from 'lucide-react'
+import { Check, Loader2, PenLine, RotateCcw, Trash2, Maximize2, Minimize2, Settings2 } from 'lucide-react'
+import { openSettingsAt } from '@/lib/settings-nav'
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet'
 import { api } from '@/lib/api'
 import { cn } from '@/lib/utils'
@@ -19,22 +20,26 @@ import { FrameGlyph, Rosette, framesFor, ratioValue } from './parts'
 
 const MAX_COUNT = 4
 
+/** "Google: Nano Banana 2 Lite (Gemini 3.1 Flash Lite Image)" → "Nano Banana 2 Lite" */
+function shortModelName(name: string): string {
+  return name.replace(/^[^:]{1,40}:\s*/, '').replace(/\s*\([^)]*\)\s*$/, '').trim() || name
+}
+
 /**
- * Side sheet for Guided and Freeform illustration. Non-modal: the story stays
- * visible and scrollable beside it, and picking Illustrate on another passage
- * simply re-targets the sheet. Drafts collect as a proof sheet, newest first;
- * the writer keeps the ones that belong on the page.
+ * Full-width illustration workspace for Guided and Freeform. The brief sits in
+ * a left column beside the passage it illustrates; drafts collect on the right
+ * as a proof sheet, newest first, and the writer keeps the ones that belong on
+ * the page. Stacks into one column on phones.
  */
 export function IllustrationSheet() {
   const sheet = useIllustrateState((s) => s.sheet)
   const open = !!sheet
 
   return (
-    <Sheet open={open} onOpenChange={(next) => { if (!next) closeIllustrationSheet() }} modal={false}>
+    <Sheet open={open} onOpenChange={(next) => { if (!next) closeIllustrationSheet() }}>
       <SheetContent
         side="right"
-        className="w-full gap-0 border-border/40 p-0 shadow-[-12px_0_32px_-16px_rgb(0_0_0/0.25)] sm:max-w-[30rem]"
-        onInteractOutside={(e) => e.preventDefault()}
+        className="inset-0 h-full w-full max-w-none gap-0 border-0 p-0 sm:max-w-none"
         data-component-id="illustration-sheet"
       >
         {sheet && <SheetBody key={sheet.fragmentId} storyId={sheet.storyId} fragmentId={sheet.fragmentId} mode={sheet.mode} />}
@@ -69,11 +74,6 @@ function SheetBody({ storyId, fragmentId, mode }: { storyId: string; fragmentId:
       setAspect(preferred && frames.includes(preferred) ? preferred : frames[0])
     }
   }, [frames, aspect, status?.config.defaultAspectRatio])
-
-  const opening = useMemo(() => {
-    const text = passage?.content?.replace(/\s+/g, ' ').trim() ?? ''
-    return text.length > 180 ? `${text.slice(0, 180).trimEnd()}…` : text
-  }, [passage?.content])
 
   const running = proofs.some((b) => b.status === 'running')
   const canGenerate = !!status?.available && (mode === 'guided' || prompt.trim().length > 0)
@@ -121,26 +121,26 @@ function SheetBody({ storyId, fragmentId, mode }: { storyId: string; fragmentId:
     })
   }
 
+  const modelLabel = model ? shortModelName(model.name) : status?.config.modelId ?? 'No image model'
+  const passageText = passage?.content?.trim() ?? ''
+
   return (
     <div className="flex h-full min-h-0 flex-col">
       {/* Masthead */}
-      <header className="border-b border-border/30 px-5 pb-4 pt-5 pr-12">
+      <header className="flex items-baseline gap-4 border-b border-border/30 px-5 py-4 pr-14 sm:px-8">
         <SheetTitle className="font-display text-[1.75rem] font-normal leading-none tracking-tight">Illustrate</SheetTitle>
-        <SheetDescription asChild>
-          <div className="mt-3">
-            <p className="font-mono text-[0.625rem] text-muted-foreground">{fragmentId}</p>
-            {opening && (
-              <p className="mt-1 line-clamp-3 font-prose text-[0.875rem] italic leading-snug text-foreground/70">
-                {opening}
-              </p>
-            )}
-          </div>
-        </SheetDescription>
+        <SheetDescription className="truncate font-mono text-[0.6875rem] text-muted-foreground">{fragmentId}</SheetDescription>
       </header>
 
-      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
-        {/* Brief */}
-        <section className="space-y-5 px-5 py-4" aria-label="Brief">
+      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain lg:grid lg:grid-cols-[minmax(22rem,28rem)_1fr] lg:overflow-hidden">
+        {/* Brief column */}
+        <section className="space-y-6 px-5 py-6 sm:px-8 lg:overflow-y-auto lg:border-r lg:border-border/30" aria-label="Brief">
+          {passageText && (
+            <blockquote className="max-h-56 overflow-y-auto font-prose text-[0.9375rem] italic leading-relaxed text-foreground/70">
+              {passageText}
+            </blockquote>
+          )}
+
           <div role="tablist" aria-label="How to brief the illustrator" className="flex gap-5 border-b border-border/30">
             {(['guided', 'freeform'] as const).map((m) => (
               <button
@@ -268,16 +268,27 @@ function SheetBody({ storyId, fragmentId, mode }: { storyId: string; fragmentId:
               {running && <Loader2 className="size-3.5 animate-spin motion-reduce:animate-none" />}
               {count === 1 ? 'Draw one' : `Draw ${count}`}
             </button>
-            <p className="mt-1.5 text-center text-[0.625rem] text-muted-foreground">
-              {model ? model.name : status?.config.modelId ?? 'No image model'} · change in Settings → Image Generation
-            </p>
+            <button
+              type="button"
+              onClick={() => { closeIllustrationSheet(); openSettingsAt('set-images') }}
+              title="Change the image model in Settings"
+              className="mx-auto mt-2 flex items-center gap-1.5 text-[0.6875rem] text-muted-foreground underline decoration-border underline-offset-4 transition-colors hover:text-foreground hover:decoration-foreground/40"
+            >
+              <Settings2 className="size-3" aria-hidden="true" />
+              {modelLabel}
+            </button>
           </div>
         </section>
 
         {/* Proof sheet */}
-        {proofs.length > 0 && (
-          <section aria-label="Drafts" className="border-t border-border/30">
-            {proofs.map((batch, i) => (
+        <section aria-label="Drafts" className="border-t border-border/30 lg:overflow-y-auto lg:border-t-0">
+          {proofs.length === 0 ? (
+            <div className="flex min-h-[16rem] flex-col items-center justify-center gap-1 px-8 py-12 text-center lg:h-full">
+              <p className="font-display text-xl italic text-foreground/60">Nothing drawn yet.</p>
+              <p className="max-w-xs text-[0.75rem] leading-snug text-muted-foreground">Drafts land here. Keep the ones that belong on the page.</p>
+            </div>
+          ) : (
+            proofs.map((batch, i) => (
               <ProofBatchView
                 key={batch.id}
                 batch={batch}
@@ -287,9 +298,9 @@ function SheetBody({ storyId, fragmentId, mode }: { storyId: string; fragmentId:
                 onEdit={() => editAsFreeform(batch)}
                 onDiscard={() => discardProofBatch(fragmentId, batch.id)}
               />
-            ))}
-          </section>
-        )}
+            ))
+          )}
+        </section>
       </div>
     </div>
   )
@@ -313,10 +324,14 @@ function ProofBatchView({
   const [promptOpen, setPromptOpen] = useState(false)
   const [zoomed, setZoomed] = useState<string | null>(null)
   const ratio = ratioValue(batch.aspectRatio)
-  const cols = batch.count === 1 ? 'grid-cols-1' : 'grid-cols-2'
+  const cols = batch.count === 1
+    ? 'grid-cols-1 max-w-3xl'
+    : batch.count === 2
+      ? 'grid-cols-2'
+      : 'grid-cols-2 xl:grid-cols-3'
 
   return (
-    <article className="border-b border-border/20 px-5 py-4 last:border-b-0">
+    <article className="border-b border-border/20 px-5 py-5 last:border-b-0 sm:px-8">
       <header className="mb-2.5 flex items-baseline justify-between gap-3">
         <h3 className="font-display text-[1.0625rem] leading-none">
           Proof {number}{' '}
@@ -429,7 +444,7 @@ function ProofBatchView({
               onClick={() => setPromptOpen((v) => !v)}
               aria-expanded={promptOpen}
               className={cn(
-                'mt-2.5 block w-full text-left font-prose text-[0.8125rem] italic leading-snug text-muted-foreground transition-colors hover:text-foreground/75',
+                'mt-3 block w-full max-w-prose text-left font-prose text-[0.8125rem] italic leading-snug text-muted-foreground transition-colors hover:text-foreground/75',
                 !promptOpen && 'line-clamp-2',
               )}
               title={promptOpen ? 'Collapse prompt' : 'Show the full prompt'}

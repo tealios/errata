@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { onOpenSettings, takePendingSettingsSection } from '@/lib/settings-nav'
 import { createPortal } from 'react-dom'
 import { X } from 'lucide-react'
 import { cn } from '@/lib/utils'
@@ -104,11 +105,22 @@ export function SettingsView({
     if (visible) panelRef.current?.focus()
   }, [visible])
 
-  const jump = (id: string) => {
+  const jump = (id: string, behavior: ScrollBehavior = 'smooth') => {
     clickLockRef.current = Date.now() + 700
     setActiveId(id)
-    scrollRef.current?.querySelector(`#${CSS.escape(id)}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    scrollRef.current?.querySelector(`#${CSS.escape(id)}`)?.scrollIntoView({ behavior, block: 'start' })
   }
+
+  // Opened from a link that names a section: land on it.
+  useEffect(() => {
+    if (!visible) return
+    const land = (id: string) => requestAnimationFrame(() => jump(id, 'instant'))
+    const pendingId = takePendingSettingsSection()
+    if (pendingId) land(pendingId)
+    // Already open: a later link should still move to its section.
+    return onOpenSettings((id) => { takePendingSettingsSection(); land(id) })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [visible])
 
   if (typeof document === 'undefined') return null
 

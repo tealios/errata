@@ -1,4 +1,5 @@
 import { createFileRoute, Link } from '@tanstack/react-router'
+import { onOpenSettings } from '@/lib/settings-nav'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useMemo, useState, useCallback, useRef } from 'react'
 import { api, type Fragment } from '@/lib/api'
@@ -237,6 +238,9 @@ function StoryEditorPage() {
     window.addEventListener('errata:plugin:invalidate', handler)
     return () => window.removeEventListener('errata:plugin:invalidate', handler)
   }, [queryClient])
+
+  // Links elsewhere in the app ("change in Settings") open Settings at a section.
+  useEffect(() => onOpenSettings(() => setActiveSection('settings')), [])
 
   // Auto-show wizard when story has no fragments
   if (showWizard === null && fragmentCount !== undefined) {
