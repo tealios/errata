@@ -3,6 +3,41 @@
 All notable changes to Errata are documented here. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); versions are git tags.
 
+## [1.14.0] — 2026-12-06
+
+### Added
+- **Image Generation studio.** A new Workshop page under Story setup draws
+  portraits, character sheets, locations, objects, or anything free-form
+  through OpenRouter's image models. The librarian writes the brief from your
+  story, drafts are saved to disk, and you keep the ones you like to any
+  fragment or to Media. The last brief is reused when the subject, kind, and
+  direction haven't changed, and the draft count you pick becomes the default.
+- **Illustrate.** Illustrate a passage or any fragment straight from its
+  toolbar or editor header; kept images show as a cover on the passage.
+- **Reference images.** Story-wide references, fragment portraits, and the
+  characters in a passage are sent to the image model as references. Pick them
+  from a sectioned, searchable chooser, set their order in Settings, or add a
+  draft to the current run from the drafts list.
+- **House style** for images, placed at the start or end of every prompt, with
+  a per-run switch to leave it out.
+- Image model picker shows each model's output-image price.
+- **Restore archived passages** to their original place in the story. The
+  archive panel is grouped and filterable by kind, shows prose excerpts, and
+  supports bulk delete.
+- Dismiss librarian contradictions one at a time, or clear all findings at once.
+- Outline passage previews render markdown and show the passage cover.
+- Help entries for Archive and image References.
+
+### Changed
+- Settings has a Providers and Models section under System, with a searchable
+  model picker (shared with image generation) that shows each role's effective
+  model, token prices, and context size. Manage providers sits above the LLM
+  roles.
+- New fragment IDs are 8 characters long; tags accept any valid ID length.
+
+### Fixed
+- Story stays highlighted in the sidebar while Image Generation is open.
+
 ## [1.13.1] — 2026-12-05
 
 ### Fixed
