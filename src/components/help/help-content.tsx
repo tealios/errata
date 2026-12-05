@@ -1497,17 +1497,22 @@ return rules.map(r => r.content).join('\\n')`}</div>
       },
       {
         id: 'providers',
-        title: 'Model providers',
+        title: 'Providers and Models',
         content: (
           <>
             <P>
               Errata supports multiple model providers. Each provider has an API endpoint and key.
-              Settings exposes namespace-level model roles for generation, librarian, character chat,
-              and direction suggestions. Individual agents can still override provider, model, and
-              temperature from the Agents panel.
+              <strong className="text-foreground/75"> Settings → Providers and Models</strong> sets a provider,
+              model and temperature per role: generation, librarian, character chat, direction suggestions
+              and story setup. Individual agents can still override them from the Agents panel.
             </P>
             <P>
-              Add or edit providers through the Manage Providers panel in Settings. OpenAI-compatible
+              The model picker is searchable. OpenRouter models show their context length and price per
+              million input / output tokens. <em>Inherit</em> shows the model the role will actually use;
+              for providers that don&apos;t list every model, type the id and choose <em>Use</em>.
+            </P>
+            <P>
+              Add or edit providers with <em>Manage</em> at the top of the section. OpenAI-compatible
               endpoints can be used as long as the provider returns compatible chat completions.
               Choose Google Gemini to use Gemini models through Google&apos;s native Generative Language
               API, including native model discovery and tool calling.

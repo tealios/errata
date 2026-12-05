@@ -335,14 +335,14 @@ function ApplyResultPanel({ result }: { result: { applied?: AgentConfigApplyResu
       {a && a.modelRolesNeedingProvider.length > 0 && (
         <p className="rounded-md border border-amber-500/30 bg-amber-500/5 px-3 py-2 text-[0.6875rem] text-muted-foreground">
           Some roles ({a.modelRolesNeedingProvider.map(humanizeAgent).join(', ')}) reference a provider you
-          don&apos;t have yet. Add it in Settings → Providers and the model picks up automatically.
+          don&apos;t have yet. Add it in Settings → Providers and Models and the model picks up automatically.
         </p>
       )}
       {a && a.suggestedProviders.length > 0 && (
         <p className="rounded-md border border-border/30 px-3 py-2 text-[0.6875rem] text-muted-foreground">
           This config was tuned for{' '}
           {a.suggestedProviders.map((p) => `${p.name} (${p.defaultModel})`).join(', ')}. Add your API key
-          in Settings → Providers to match it.
+          in Settings → Providers and Models to match it.
         </p>
       )}
     </div>

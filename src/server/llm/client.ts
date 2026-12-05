@@ -246,5 +246,5 @@ export async function getModel(dataDir: string, storyId?: string, opts: GetModel
   }
 
   // 5. No provider found — throw descriptive error
-  throw new Error('No LLM provider configured. Add a provider in Settings > Providers.')
+  throw new Error('No LLM provider configured. Add a provider in Settings > Providers and Models.')
 }

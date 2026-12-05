@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api, type StoryMeta, type GlobalConfigSafe, type ModelRoleInfo } from '@/lib/api'
 import { useTheme, useQuickSwitch, useCharacterMentions, useTimelineBar, useProseWidth, useUiFontSize, UI_FONT_SIZE_LABELS, useProseFontSize, PROSE_FONT_SIZE_LABELS, useFontPreferences, getActiveFont, FONT_CATALOGUE, loadFullFontCatalogue, useCustomCss, useWritingTransforms, useTransformContext, TRANSFORM_CONTEXT_LABELS, type TransformContext, type FontRole, type ProseWidth, type UiFontSize, type ProseFontSize } from '@/lib/theme'
-import { Settings2, ChevronRight, ExternalLink, Eye, EyeOff, Puzzle, RotateCcw, CircleHelp, Code } from 'lucide-react'
+import { ChevronRight, ExternalLink, Eye, EyeOff, Puzzle, RotateCcw, CircleHelp, Code } from 'lucide-react'
 import { useHelp } from '@/hooks/use-help'
 import { CustomCssPanel } from '@/components/settings/CustomCssPanel'
 import { TtsSettings } from '@/components/settings/TtsSettings'
@@ -15,7 +15,8 @@ import { AboutSection } from '@/components/settings/AboutPanel'
 import { ModelSelect } from '@/components/settings/ModelSelect'
 import { ProviderSelect } from '@/components/settings/ProviderSelect'
 import { getDesktopBridge, onDesktopBridgeReady } from '@/lib/desktop'
-import { resolveProvider, getInheritLabel } from '@/lib/model-role-helpers'
+import { resolveProvider, getInheritLabel, resolveModel, resolveInheritedTemperature } from '@/lib/model-role-helpers'
+import { cn } from '@/lib/utils'
 import { useInteractionSounds } from '@/lib/interaction-sounds'
 import {
   SettingsSection,
@@ -109,7 +110,6 @@ function LLMSection({ story, globalConfig, updateMutation, onManageProviders }: 
   updateMutation: { mutate: (data: Parameters<typeof api.settings.update>[1]) => void; isPending: boolean }
   onManageProviders: () => void
 }) {
-  const { openHelp } = useHelp()
   const settings = story.settings
   const overrides = settings.modelOverrides ?? {}
 
@@ -133,76 +133,89 @@ function LLMSection({ story, globalConfig, updateMutation, onManageProviders }: 
       : [role],
   )
 
+  const providers = globalConfig?.providers ?? []
+  const defaultId = globalConfig?.defaultProviderId ?? null
+
   const renderRow = (role: ModelRoleInfo, nested: boolean) => {
     const directProviderId = overrides[role.key]?.providerId ?? null
     const directModelId = overrides[role.key]?.modelId ?? null
     const effectiveProviderId = resolveProvider(role.key, settings, globalConfig)
     const isGeneration = role.key === 'generation'
+    const inheritedTemp = resolveInheritedTemperature(role.key, settings, globalConfig)
+    // What "no model override" would run: resolve as if this role's own model were unset.
+    const inheritedModel = resolveModel(role.key, {
+      ...settings,
+      modelOverrides: { ...overrides, [role.key]: { ...overrides[role.key], modelId: null } },
+    }, globalConfig)
 
     return (
-      <div key={role.key} className={nested ? 'py-2 pl-6 pr-3' : 'px-3 py-2'} data-component-id={`llm-role-${role.key}`}>
-        <div className="flex items-center justify-between gap-2 mb-1.5">
-          <div className="min-w-0">
-            <p className="text-[0.75rem] font-medium text-foreground/80">{role.label}</p>
-            <p className="text-[0.625rem] text-muted-foreground leading-snug">{role.description}</p>
-          </div>
+      <div
+        key={role.key}
+        className="px-3 py-2.5 @lg:grid @lg:grid-cols-[minmax(0,10rem)_minmax(0,0.8fr)_minmax(0,1.3fr)_3.25rem] @lg:items-center @lg:gap-2.5"
+        data-component-id={`llm-role-${role.key}`}
+      >
+        <div className={cn('mb-1.5 min-w-0 @lg:mb-0', nested && 'pl-3.5')}>
+          <p className={cn('text-[0.75rem] font-medium', nested ? 'text-foreground/70' : 'text-foreground/85')}>{role.label}</p>
+          <p className="text-[0.625rem] leading-snug text-muted-foreground">{role.description}</p>
         </div>
-        <div className="flex items-center gap-2">
-          <div className="min-w-0 flex-1">
-            <ProviderSelect
-              value={directProviderId}
-              globalConfig={globalConfig}
-              onChange={(id) => {
-                updateMutation.mutate({
-                  modelOverrides: { ...overrides, [role.key]: { providerId: id, modelId: null, temperature: null } },
-                })
-              }}
-              disabled={updateMutation.isPending}
-              inheritLabel={isGeneration ? undefined : getInheritLabel(role.key, roles, settings, globalConfig)}
-            />
-          </div>
-          <div className="min-w-0 flex-1">
-            <ModelSelect
-              providerId={effectiveProviderId}
-              value={directModelId}
-              onChange={(mid) => {
-                const current = overrides[role.key] ?? {}
-                updateMutation.mutate({
-                  modelOverrides: {
-                    ...overrides,
-                    [role.key]: {
-                      ...current,
-                      providerId: mid ? (current.providerId ?? effectiveProviderId) : current.providerId,
-                      modelId: mid,
-                    },
+        <div className="flex min-w-0 items-center gap-2 @lg:contents">
+          <ProviderSelect
+            value={directProviderId}
+            globalConfig={globalConfig}
+            onChange={(id) => {
+              updateMutation.mutate({
+                modelOverrides: { ...overrides, [role.key]: { providerId: id, modelId: null, temperature: null } },
+              })
+            }}
+            disabled={updateMutation.isPending}
+            inheritLabel={isGeneration ? undefined : getInheritLabel(role.key, roles, settings, globalConfig)}
+            className="min-w-0 flex-[0.8]"
+            ariaLabel={`${role.label} provider`}
+          />
+          <ModelSelect
+            className="min-w-0 flex-[1.3]"
+            ariaLabel={`${role.label} model`}
+            providerId={effectiveProviderId}
+            value={directModelId}
+            inheritedModel={inheritedModel}
+            onChange={(mid) => {
+              const current = overrides[role.key] ?? {}
+              updateMutation.mutate({
+                modelOverrides: {
+                  ...overrides,
+                  [role.key]: {
+                    ...current,
+                    providerId: mid ? (current.providerId ?? effectiveProviderId) : current.providerId,
+                    modelId: mid,
                   },
-                })
-              }}
-              disabled={updateMutation.isPending}
-              defaultLabel={isGeneration ? 'Default' : 'Inherit'}
-            />
-          </div>
-          <div className="shrink-0 w-16">
-            <input
-              type="number"
-              min={0}
-              max={2}
-              step={0.1}
-              value={overrides[role.key]?.temperature ?? ''}
-              onChange={(e) => {
-                const val = e.target.value
-                const temp = val === '' ? null : parseFloat(val)
-                const current = overrides[role.key] ?? {}
-                updateMutation.mutate({
-                  modelOverrides: { ...overrides, [role.key]: { ...current, temperature: temp } },
-                })
-              }}
-              disabled={updateMutation.isPending}
-              placeholder="Temp"
-              title="Temperature (0–2). Leave empty to use provider default."
-              className="w-full h-[26px] px-1.5 text-[0.6875rem] font-mono text-center bg-background border border-border/40 rounded-md focus:border-foreground/20 focus:outline-none placeholder:text-muted-foreground/50"
-            />
-          </div>
+                },
+              })
+            }}
+            disabled={updateMutation.isPending}
+            defaultLabel={isGeneration ? 'Provider default' : 'Inherit'}
+          />
+          <input
+            type="number"
+            min={0}
+            max={2}
+            step={0.1}
+            value={overrides[role.key]?.temperature ?? ''}
+            onChange={(e) => {
+              const val = e.target.value
+              const temp = val === '' ? null : parseFloat(val)
+              const current = overrides[role.key] ?? {}
+              updateMutation.mutate({
+                modelOverrides: { ...overrides, [role.key]: { ...current, temperature: temp } },
+              })
+            }}
+            disabled={updateMutation.isPending}
+            placeholder={inheritedTemp ? String(inheritedTemp.value) : 'auto'}
+            aria-label={`${role.label} temperature`}
+            title={inheritedTemp
+              ? `Temperature (0–2). Empty inherits ${inheritedTemp.value} from ${inheritedTemp.source}.`
+              : 'Temperature (0–2). Empty uses the model default.'}
+            className="h-[28px] w-[3.25rem] shrink-0 rounded-md border border-border/40 bg-transparent px-1.5 text-center font-mono text-[0.6875rem] tabular-nums placeholder:text-muted-foreground/45 focus:border-primary/40 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/20 [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none"
+          />
         </div>
       </div>
     )
@@ -210,31 +223,41 @@ function LLMSection({ story, globalConfig, updateMutation, onManageProviders }: 
 
   return (
     <div>
-      <div className="flex items-center gap-1.5 mb-2">
-        <label className="text-[0.625rem] text-muted-foreground uppercase tracking-wider">LLM</label>
-        <button
-          type="button"
-          onClick={() => openHelp('settings#providers')}
-          className="text-muted-foreground hover:text-primary/60 transition-colors"
-          title="About model configuration"
-        >
-          <CircleHelp className="size-3" />
-        </button>
-      </div>
-      <button
-        type="button"
-        onClick={onManageProviders}
-        className="w-full mb-2 flex items-center justify-between px-3 py-2.5 rounded-lg border border-primary/30 bg-primary/[0.06] text-[0.8125rem] font-medium text-foreground/90 hover:bg-primary/10 hover:border-primary/50 transition-colors"
-        data-component-id="settings-manage-providers"
-      >
-        <span className="flex items-center gap-2">
-          <Settings2 className="size-3.5 text-primary/80" />
-          Manage providers
-        </span>
-        <ChevronRight className="size-3.5 text-muted-foreground" />
-      </button>
-      <div className="rounded-lg border border-border/30 divide-y divide-border/20">
-        {visibleRoles.map(role => renderRow(role, role.key.startsWith('generation.')))}
+      <SectionHeading label="Providers and Models" helpTopic="settings#providers" />
+      <div className="space-y-3">
+        <SettingsCard>
+          <SettingRow
+            label="Providers"
+            description={providers.length === 0
+              ? 'None yet. Add one to start writing.'
+              : providers.map((p) => `${p.name}${p.id === defaultId ? ' (default)' : ''}${p.enabled ? '' : ' (off)'}`).join(' · ')}
+          >
+            <button
+              type="button"
+              onClick={onManageProviders}
+              className="shrink-0 rounded-md border border-border/40 px-2.5 py-1 text-[0.6875rem] text-foreground/80 transition-colors hover:border-primary/30 hover:bg-primary/[0.04]"
+              data-component-id="settings-manage-providers"
+            >
+              {providers.length === 0 ? 'Add provider' : 'Manage'}
+            </button>
+          </SettingRow>
+        </SettingsCard>
+
+        <div className="@container">
+          <div className="rounded-lg border border-border/30 divide-y divide-border/20">
+            <div className="hidden px-3 py-1.5 text-[0.5625rem] uppercase tracking-wider text-muted-foreground/70 @lg:grid @lg:grid-cols-[minmax(0,10rem)_minmax(0,0.8fr)_minmax(0,1.3fr)_3.25rem] @lg:gap-2.5">
+              <span>Role</span>
+              <span>Provider</span>
+              <span>Model</span>
+              <span className="text-center">Temp</span>
+            </div>
+            {visibleRoles.map(role => renderRow(role, role.key.startsWith('generation.')))}
+          </div>
+        </div>
+
+        <p className="px-1 text-[0.6875rem] leading-snug text-muted-foreground">
+          Inherit follows the role it belongs to, then Generation, then the default provider. Settings here apply to this story.
+        </p>
       </div>
     </div>
   )
@@ -600,15 +623,6 @@ export function SettingsPanel({
       {/* Read aloud (TTS) */}
       <SettingsSection id="set-read-aloud" label="Read aloud" group="Interface"><TtsSettings /></SettingsSection>
 
-      {/* LLM */}
-      <SettingsSection id="set-providers" label="Providers" group="Writing">
-        <LLMSection
-          story={story}
-          globalConfig={globalConfig ?? null}
-          updateMutation={updateMutation}
-          onManageProviders={onManageProviders}
-        />
-      </SettingsSection>
 
       {/* Generation */}
       <SettingsSection id="set-generation" label="Generation" group="Writing">
@@ -890,6 +904,16 @@ export function SettingsPanel({
       </SettingsSection>
 
       {/* Remote access (auth + LAN + tunnel) */}
+      {/* LLM */}
+      <SettingsSection id="set-providers" label="Providers and Models" group="System">
+        <LLMSection
+          story={story}
+          globalConfig={globalConfig ?? null}
+          updateMutation={updateMutation}
+          onManageProviders={onManageProviders}
+        />
+      </SettingsSection>
+
       <SettingsSection id="set-remote" label="Remote" group="System">
         <SharingPanel />
       </SettingsSection>

@@ -1,17 +1,46 @@
+import { useMemo } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { useState } from 'react'
 import { api } from '@/lib/api'
+import { formatContextLength, formatTokenPrice } from '@/lib/model-format'
+import { ModelCombobox, type ModelOption } from './ModelCombobox'
 
 interface ModelSelectProps {
   providerId: string | null
   value: string | null
   onChange: (modelId: string | null) => void
   disabled?: boolean
+  /** Label for "no override": Default or Inherit. */
   defaultLabel?: string
+  /** What "no override" resolves to, shown beside the label. */
+  inheritedModel?: string | null
+  className?: string
+  ariaLabel?: string
 }
 
-export function ModelSelect({ providerId, value, onChange, disabled, defaultLabel = 'Default' }: ModelSelectProps) {
-  const [manualEntry, setManualEntry] = useState(false)
+const isOpenRouter = (p?: { preset: string; baseURL: string }) =>
+  !!p && (p.preset === 'openrouter' || /openrouter\.ai/i.test(p.baseURL))
+
+/**
+ * A provider's models in the shared searchable picker. OpenRouter models gain
+ * their catalogue names, per-million prices and context length; other
+ * providers list ids, and any id can be typed in.
+ */
+export function ModelSelect({
+  providerId,
+  value,
+  onChange,
+  disabled,
+  defaultLabel = 'Default',
+  inheritedModel,
+  className,
+  ariaLabel,
+}: ModelSelectProps) {
+  const { data: globalConfig } = useQuery({
+    queryKey: ['global-config'],
+    queryFn: () => api.config.getProviders(),
+  })
+  const provider = globalConfig?.providers.find((p) => p.id === providerId)
+  const openRouter = isOpenRouter(provider)
 
   const { data, isLoading } = useQuery({
     queryKey: ['provider-models', providerId],
@@ -20,72 +49,52 @@ export function ModelSelect({ providerId, value, onChange, disabled, defaultLabe
     staleTime: 5 * 60 * 1000,
     retry: 1,
   })
+  const { data: catalog } = useQuery({
+    queryKey: ['openrouter-catalog'],
+    queryFn: () => api.config.openRouterCatalog(),
+    enabled: openRouter,
+    staleTime: 60 * 60 * 1000,
+  })
 
-  const models = data?.models ?? []
-  const hasModels = models.length > 0
-  const fetchFailed = !!data?.error && !hasModels
+  const options = useMemo<ModelOption[]>(() => {
+    const byId = new Map((catalog?.models ?? []).map((m) => [m.id, m]))
+    return (data?.models ?? []).map((m) => {
+      const c = byId.get(m.id)
+      const price = c ? formatTokenPrice(c.promptPrice, c.completionPrice) : m.isFree ? 'Free' : null
+      const ctx = formatContextLength(c?.contextLength)
+      return {
+        id: m.id,
+        ...(c?.name ? { name: c.name } : {}),
+        meta: [ctx, price].filter(Boolean).join(' · ') || undefined,
+      }
+    })
+  }, [data, catalog])
 
-  // If no provider, show disabled placeholder
   if (!providerId) {
     return (
-      <select
-        disabled
-        className="w-full max-w-[140px] h-[26px] px-2 text-[0.6875rem] text-muted-foreground bg-muted/30 border border-border/30 rounded-md"
-      >
-        <option>No provider</option>
-      </select>
-    )
-  }
-
-  // Manual text input mode (for when model list can't be fetched)
-  if (manualEntry || (fetchFailed && !isLoading)) {
-    return (
-      <div className="flex items-center gap-1">
-        <input
-          type="text"
-          value={value ?? ''}
-          onChange={(e) => onChange(e.target.value || null)}
-          placeholder="model-id"
-          className="w-full max-w-[120px] h-[26px] px-2 text-[0.6875rem] text-foreground/80 bg-muted/50 border border-border/50 rounded-md focus:border-foreground/20 focus:outline-none font-mono placeholder:text-muted-foreground"
-          disabled={disabled}
-        />
-        {hasModels && (
-          <button
-            type="button"
-            onClick={() => setManualEntry(false)}
-            className="text-[0.5625rem] text-muted-foreground hover:text-foreground/50 transition-colors shrink-0"
-            title="Switch to dropdown"
-          >
-            list
-          </button>
-        )}
+      <div className={className}>
+        <div className="flex h-[28px] items-center rounded-md border border-border/30 px-2.5 text-[0.75rem] text-muted-foreground/70">No provider</div>
       </div>
     )
   }
 
+  const inherited = inheritedModel
+    ? (options.find((o) => o.id === inheritedModel)?.name ?? inheritedModel)
+    : null
+
   return (
-    <div className="flex items-center gap-1">
-      <select
-        value={value ?? ''}
-        onChange={(e) => onChange(e.target.value || null)}
-        className="w-full max-w-[140px] h-[26px] px-2 text-[0.6875rem] text-foreground/80 bg-muted/50 border border-border/50 rounded-md focus:border-primary/30 focus:outline-none truncate"
-        disabled={disabled || isLoading}
-      >
-        <option value="">{isLoading ? 'Loading\u2026' : defaultLabel}</option>
-        {models.map((m) => (
-          <option key={m.id} value={m.id}>{m.id}{m.isFree ? ' (free)' : ''}</option>
-        ))}
-      </select>
-      {hasModels && (
-        <button
-          type="button"
-          onClick={() => setManualEntry(true)}
-          className="text-[0.5625rem] text-muted-foreground hover:text-foreground/50 transition-colors shrink-0"
-          title="Type model ID manually"
-        >
-          edit
-        </button>
-      )}
-    </div>
+    <ModelCombobox
+      className={className}
+      ariaLabel={ariaLabel}
+      options={options}
+      value={value}
+      onChange={onChange}
+      loading={isLoading}
+      error={data?.error && options.length === 0 ? data.error : null}
+      disabled={disabled}
+      nullOption={{ label: defaultLabel, hint: inherited }}
+      allowCustom
+      placeholder={openRouter ? 'Search, e.g. claude, deepseek, free' : 'Search or type a model id'}
+    />
   )
 }

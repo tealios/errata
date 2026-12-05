@@ -1,10 +1,10 @@
-import { useEffect, useId, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Loader2 } from 'lucide-react'
 import { api, type ImageModelInfo, type StoryMeta } from '@/lib/api'
 import { useImageGenerationStatus } from '@/lib/illustrate'
 import { framesFor } from '@/components/illustration/parts'
 import { formatImagePrice } from '@/lib/image-price'
+import { ModelCombobox, type ModelOption } from './ModelCombobox'
 import { SectionHeading, SettingsCard, SettingRow, SegmentedControl, SettingsSelect } from './primitives'
 
 const REASON_COPY: Record<string, string> = {
@@ -198,7 +198,7 @@ function HouseStyle({ story }: { story: StoryMeta }) {
   )
 }
 
-/** Search-as-you-type picker over the provider's image models. */
+/** The provider's image models in the shared picker, priced per output. */
 function ImageModelPicker({
   models,
   loading,
@@ -214,107 +214,29 @@ function ImageModelPicker({
   onChange: (id: string) => void
   disabled?: boolean
 }) {
-  const [open, setOpen] = useState(false)
-  const [query, setQuery] = useState('')
-  const [active, setActive] = useState(0)
-  const rootRef = useRef<HTMLDivElement>(null)
-  const listRef = useRef<HTMLUListElement>(null)
-  const listId = useId()
+  const options = useMemo<ModelOption[]>(
+    () => models.map((m) => ({ id: m.id, name: m.name, meta: formatImagePrice(m.price) ?? 'price unknown' })),
+    [models],
+  )
   const selected = models.find((m) => m.id === value)
-
-  const results = useMemo(() => {
-    const terms = query.toLowerCase().split(/\s+/).filter(Boolean)
-    if (terms.length === 0) return models
-    return models.filter((m) => terms.every((t) => m.id.toLowerCase().includes(t) || m.name.toLowerCase().includes(t)))
-  }, [models, query])
-
-  useEffect(() => { setActive(0) }, [query])
-  useEffect(() => {
-    if (!open) return
-    const onDown = (e: PointerEvent) => { if (!rootRef.current?.contains(e.target as Node)) setOpen(false) }
-    document.addEventListener('pointerdown', onDown)
-    return () => document.removeEventListener('pointerdown', onDown)
-  }, [open])
-  useEffect(() => {
-    if (open) listRef.current?.querySelector<HTMLElement>(`[data-index="${active}"]`)?.scrollIntoView({ block: 'nearest' })
-  }, [active, open])
-
-  const choose = (id: string) => {
-    onChange(id)
-    setOpen(false)
-    setQuery('')
-  }
-
   return (
-    <div ref={rootRef} className="relative">
-      <input
-        role="combobox"
-        aria-expanded={open}
-        aria-controls={listId}
-        aria-autocomplete="list"
-        aria-activedescendant={open && results[active] ? `${listId}-${active}` : undefined}
+    <div>
+      <ModelCombobox
+        ariaLabel="Image model"
+        options={options}
+        value={value || null}
+        onChange={(id) => onChange(id ?? '')}
+        loading={loading}
+        error={error}
         disabled={disabled}
-        value={open ? query : (selected?.name ?? value)}
-        onChange={(e) => { setQuery(e.target.value); setOpen(true) }}
-        onFocus={() => setOpen(true)}
-        onKeyDown={(e) => {
-          if (e.key === 'ArrowDown') { e.preventDefault(); setOpen(true); setActive((i) => Math.min(i + 1, results.length - 1)) }
-          else if (e.key === 'ArrowUp') { e.preventDefault(); setActive((i) => Math.max(i - 1, 0)) }
-          else if (e.key === 'Enter' && open && results[active]) { e.preventDefault(); choose(results[active].id) }
-          else if (e.key === 'Escape' && open) { e.preventDefault(); e.stopPropagation(); setOpen(false) }
-        }}
-        placeholder={loading ? 'Loading image models…' : 'Search, e.g. gemini, flux, recraft'}
-        spellCheck={false}
-        autoComplete="off"
-        className="w-full rounded-md border border-border/40 bg-transparent px-2.5 py-1.5 text-[0.75rem] placeholder:text-muted-foreground/60 focus:border-primary/40 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/20"
+        placeholder="Search, e.g. gemini, flux, recraft"
       />
-      {!open && selected && (
+      {selected && (
         <p className="mt-1 truncate font-mono text-[0.625rem] text-muted-foreground">
           {[selected.id, formatImagePrice(selected.price), selected.maxPerRequest > 1 ? `up to ${selected.maxPerRequest} per call` : 'one per call']
             .filter(Boolean)
             .join(' · ')}
         </p>
-      )}
-      {!open && error && <p className="mt-1 text-[0.6875rem] text-destructive">Couldn't load image models: {error}</p>}
-
-      {open && (
-        <ul
-          ref={listRef}
-          id={listId}
-          role="listbox"
-          className="absolute inset-x-0 top-full z-50 mt-1 max-h-72 overflow-y-auto rounded-md border border-border/60 bg-popover py-1 text-popover-foreground shadow-[0_8px_24px_-8px_rgb(0_0_0/0.35)]"
-        >
-          {loading && (
-            <li className="flex items-center gap-2 px-3 py-2 text-xs text-muted-foreground">
-              <Loader2 className="size-3 animate-spin motion-reduce:animate-none" /> Loading image models…
-            </li>
-          )}
-          {!loading && results.length === 0 && (
-            <li className="px-3 py-2 text-[0.6875rem] text-muted-foreground">No image model matches “{query}”.</li>
-          )}
-          {results.map((m, i) => (
-            <li
-              key={m.id}
-              id={`${listId}-${i}`}
-              data-index={i}
-              role="option"
-              aria-selected={m.id === value}
-              onPointerDown={(e) => e.preventDefault()}
-              onClick={() => choose(m.id)}
-              onMouseEnter={() => setActive(i)}
-              className={`cursor-pointer px-3 py-1.5 ${i === active ? 'bg-accent/70' : ''}`}
-            >
-              <span className="flex items-baseline justify-between gap-2">
-                <span className="truncate text-[0.75rem] text-foreground/90">{m.name}</span>
-                {m.id === value && <span className="shrink-0 text-[0.625rem] text-primary">current</span>}
-              </span>
-              <span className="flex items-baseline justify-between gap-2 font-mono text-[0.625rem] text-muted-foreground">
-                <span className="truncate">{m.id}</span>
-                <span className="shrink-0 tabular-nums text-foreground/65">{formatImagePrice(m.price) ?? 'price unknown'}</span>
-              </span>
-            </li>
-          ))}
-        </ul>
       )}
     </div>
   )
