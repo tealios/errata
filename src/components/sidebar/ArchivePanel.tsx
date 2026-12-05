@@ -9,6 +9,7 @@ import { Trash2, Archive, Search } from 'lucide-react'
 import { componentId } from '@/lib/dom-ids'
 import { useConfirm } from '@/components/ui/confirm-dialog'
 import { cn } from '@/lib/utils'
+import { useHelp } from '@/hooks/use-help'
 
 interface ArchivePanelProps {
   storyId: string
@@ -64,6 +65,7 @@ const RESTORE_NOTES: Record<string, string> = {
 export function ArchivePanel({ storyId, onSelect }: ArchivePanelProps) {
   const queryClient = useQueryClient()
   const confirm = useConfirm()
+  const { openHelp } = useHelp()
   const [search, setSearch] = useState('')
   const [typeFilter, setTypeFilter] = useState<string | null>(null)
   const [note, setNote] = useState<string | null>(null)
@@ -180,11 +182,14 @@ export function ArchivePanel({ storyId, onSelect }: ArchivePanelProps) {
   return (
     <div className="flex flex-col h-full" data-component-id="archive-panel-root">
       <div className="px-3 pt-3 pb-2 space-y-2">
-        {total > 0 && (
-          <p className="text-[0.6875rem] text-muted-foreground leading-relaxed">
-            Archived fragments are left out of the story and its context. Restore one to bring it back.
-          </p>
-        )}
+        <button
+          type="button"
+          onClick={() => openHelp('fragments#archive')}
+          className="text-[0.6875rem] text-muted-foreground underline decoration-border underline-offset-2 hover:text-foreground hover:decoration-foreground/40 transition-colors"
+          data-component-id="archive-help-link"
+        >
+          How the archive works
+        </button>
         {kinds.length > 1 && (
           <div
             role="tablist"

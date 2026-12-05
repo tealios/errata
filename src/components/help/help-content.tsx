@@ -952,6 +952,29 @@ return rules.map(r => r.content).join('\\n')`}</div>
           </>
         ),
       },
+      {
+        id: 'archive',
+        title: 'Archive',
+        content: (
+          <>
+            <P>
+              Archiving takes a fragment out of the story without deleting it. Archived fragments are left
+              out of the prompt, the fragment lists and the model's tools.
+            </P>
+            <P>
+              Removing a passage from the story archives it, and so do rewrites that get replaced. Errata
+              remembers where a passage sat, so <strong className="text-foreground/75">Restore</strong> puts
+              it back after the passage it used to follow. If that passage is gone too, it goes to the end
+              of the story.
+            </P>
+            <P>
+              <strong className="text-foreground/75">Delete</strong> removes a fragment for good. Use the
+              filters at the top to narrow the archive by kind, and <em>Delete all</em> on a group to clear
+              out old rewrites.
+            </P>
+          </>
+        ),
+      },
     ],
   },
   {
