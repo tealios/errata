@@ -181,7 +181,7 @@ export function SheetReferences({
             className="inline-flex items-center gap-1 text-[0.6875rem] text-primary/80 transition-colors hover:text-primary"
           >
             <ChevronDown className={cn('size-3 transition-transform duration-200 motion-reduce:transition-none', open && 'rotate-180')} />
-            {open ? 'Done choosing' : 'Choose from the story'}
+            {open ? 'Close' : 'Add references'}
           </button>
 
           {open && catalog && (
@@ -240,7 +240,7 @@ function ReferenceChooser({
       }
     }
     const out: ChooserSection[] = []
-    if (inPassage.length) out.push({ key: 'passage', label: 'In this passage', rows: inPassage })
+    if (inPassage.length) out.push({ key: 'passage', label: 'Mentioned in this passage', rows: inPassage })
     if (catalog.story.length) out.push({ key: 'story', label: 'Story references', rows: [{ key: 'story', name: STORY_LABEL, images: catalog.story }] })
     const typeOrder = (t: string) => (t === 'character' ? 0 : t === 'knowledge' ? 1 : 2)
     for (const [type, rows] of [...byType.entries()].sort(([a], [b]) => typeOrder(a) - typeOrder(b) || a.localeCompare(b))) {
@@ -278,7 +278,7 @@ function ReferenceChooser({
             type="search"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder={`Find among ${totalRows}…`}
+            placeholder="Search by name"
             aria-label="Find a reference"
             className="h-8 w-full bg-transparent pl-7 pr-2.5 text-[0.75rem] placeholder:text-muted-foreground/60 focus:outline-none"
           />

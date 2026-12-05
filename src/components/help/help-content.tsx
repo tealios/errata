@@ -1339,8 +1339,8 @@ return rules.map(r => r.content).join('\\n')`}</div>
               send none.
             </P>
             <P>
-              <strong className="text-foreground/75">Choosing more.</strong> <em>Choose from the story</em> opens
-              the picker, sectioned into <em>In this passage</em>, <em>Story references</em>, then characters,
+              <strong className="text-foreground/75">Adding references.</strong> <em>Add references</em> opens
+              the picker, sectioned into <em>Mentioned in this passage</em>, <em>Story references</em>, then characters,
               places and other kinds. Each fragment is one row with its images beside it; tap a thumbnail to add
               or remove it. Sections fold away, and with many fragments only the first two start open. Type in
               the search box to find a fragment by name across every section.
