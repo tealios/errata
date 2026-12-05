@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Check, ChevronDown, ChevronLeft, ChevronRight, ImageUp, Loader2, Plus, Search, X } from 'lucide-react'
+import { Check, ChevronDown, CircleHelp, ChevronLeft, ChevronRight, ImageUp, Loader2, Plus, Search, X } from 'lucide-react'
 import { api, type ReferenceCatalog, type StoryMeta } from '@/lib/api'
 import { readImageUrl } from '@/lib/fragment-visuals'
 import { ACCEPTED_IMAGE_TYPES, imageFilesFrom, prepareImage } from '@/lib/image-attachments'
 import { cn } from '@/lib/utils'
+import { useHelp } from '@/hooks/use-help'
 import { shortModelName } from './parts'
 
 export const MAX_STORY_REFERENCES = 8
@@ -99,6 +100,7 @@ export function SheetReferences({
   max: number
 }) {
   const [open, setOpen] = useState(false)
+  const { openHelp } = useHelp()
   const labels = useMemo(() => labelsFor(catalog), [catalog])
   const full = ids.length >= max
   const hasAny = !!catalog && (catalog.story.length > 0 || catalog.sources.length > 0)
@@ -111,7 +113,18 @@ export function SheetReferences({
   return (
     <div className="space-y-2" data-component-id="illustration-references">
       <div className="flex items-baseline justify-between gap-3">
-        <span className="text-[0.75rem] font-medium text-foreground/80">References</span>
+        <span className="flex items-center gap-1.5 text-[0.75rem] font-medium text-foreground/80">
+          References
+          <button
+            type="button"
+            onClick={() => openHelp('images#references')}
+            className="text-muted-foreground transition-colors hover:text-primary/60"
+            title="How references work"
+            aria-label="How references work"
+          >
+            <CircleHelp className="size-3" />
+          </button>
+        </span>
         <span className="flex items-baseline gap-3 text-[0.625rem] text-muted-foreground">
           <span className="tabular-nums">{ids.length} of {max}</span>
           {ids.length > 0 && (

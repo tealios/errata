@@ -1263,11 +1263,8 @@ return rules.map(r => r.content).join('\\n')`}</div>
               every mode, so the book keeps one look. Switch it off for a single run in Image Generation.
             </P>
             <P>
-              <strong className="text-foreground/75">References</strong> are images sent along with the prompt, for
-              models that take them. Add the story's own (a palette card, a character sheet) under House style;
-              they go with every illustration. In Image Generation, characters named in the subject who
-              have an image attached are picked for you, and any fragment with an image can be added. Order
-              matters: when a model takes fewer, the first ones win.
+              <strong className="text-foreground/75">References</strong> are images sent along with the prompt
+              to steer likeness and look. See <em>References</em> below.
             </P>
           </>
         ),
@@ -1305,7 +1302,7 @@ return rules.map(r => r.content).join('\\n')`}</div>
         content: (
           <>
             <P>
-              <strong className="text-foreground/75">Workshop → Image Generation</strong> draws for any fragment,
+              <strong className="text-foreground/75">Image Generation</strong>, under Story setup in the sidebar, draws for any fragment,
               not just passages: a portrait or a character sheet for a character, a location for a place, an
               object, or anything from your direction alone. The <em>Generate</em> link under a fragment's
               Visual section opens it on that fragment.
@@ -1316,6 +1313,45 @@ return rules.map(r => r.content).join('\\n')`}</div>
               writes a brief for that kind. A character sheet shows the same person from the front, side and
               back, which makes a strong reference image for later portraits and scenes.
             </P>
+          </>
+        ),
+      },
+      {
+        id: 'references',
+        title: 'References',
+        content: (
+          <>
+            <P>
+              References are images sent to the model alongside the prompt, so a character looks like
+              themselves from one image to the next. Only some image models take them, and each takes a
+              limit; the count beside <em>References</em> shows how many this model accepts.
+            </P>
+            <P>
+              <strong className="text-foreground/75">Where they come from.</strong> Any fragment with an image
+              attached (a character's portrait, a place, an object) can be a reference. The story can also keep
+              its own set in <strong className="text-foreground/75">Settings → Image Generation</strong>: a palette
+              card, a character sheet, a place. Those are labelled <em>Style</em> and go with every illustration.
+            </P>
+            <P>
+              <strong className="text-foreground/75">What's picked for you.</strong> When you open Image Generation
+              on a passage or fragment, characters in it who have an image are chosen first, then the story's
+              references, up to the model's limit. Remove any with the × on its thumbnail, or <em>Clear</em> to
+              send none.
+            </P>
+            <P>
+              <strong className="text-foreground/75">Choosing more.</strong> <em>Choose from the story</em> opens
+              the picker, sectioned into <em>In this passage</em>, <em>Story references</em>, then characters,
+              places and other kinds. Each fragment is one row with its images beside it; tap a thumbnail to add
+              or remove it. Sections fold away, and with many fragments only the first two start open. Type in
+              the search box to find a fragment by name across every section.
+            </P>
+            <P>
+              <strong className="text-foreground/75">Order matters.</strong> The numbers on the chosen thumbnails
+              are the order they're sent. When a model takes fewer than you've chosen, or weighs earlier images
+              more, the first ones win, so put the likeness that matters most first.
+            </P>
+            <Tip>A character sheet (front, side and back on one image) makes the strongest reference for a recurring character. Draw one in Image Generation with the Character sheet kind and keep it on the character.</Tip>
+            <Tip>Once the model's limit is reached, the other thumbnails dim. Remove one to swap it for another.</Tip>
           </>
         ),
       },
