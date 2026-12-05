@@ -98,6 +98,27 @@ describe('expandFragmentTags', () => {
     expect(result).toBe('Mention Mapepo: A mischievous spirit briefly.')
   })
 
+  it('expands tags for 8-char IDs alongside legacy 6-char IDs', async () => {
+    await createFragment(dataDir, storyId, makeFragment({
+      id: 'ch-bafegomu',
+      name: 'Mapepo',
+      description: 'A mischievous spirit',
+    }))
+    await createFragment(dataDir, storyId, makeFragment({
+      id: 'ch-dekuva',
+      name: 'Juma',
+      description: 'A ferryman',
+    }))
+
+    const result = await expandFragmentTags(
+      '<@ch-bafegomu:short> and <@ch-dekuva:short>',
+      dataDir,
+      storyId,
+    )
+
+    expect(result).toBe('Mapepo: A mischievous spirit and Juma: A ferryman')
+  })
+
   it('replaces unknown fragment with error marker', async () => {
     const result = await expandFragmentTags(
       'Reference <@ch-notfou> here.',

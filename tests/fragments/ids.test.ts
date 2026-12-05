@@ -1,14 +1,23 @@
 import { describe, it, expect } from 'vitest'
-import { generateFragmentId, PREFIXES } from '@/lib/fragment-ids'
+import {
+  generateFragmentId,
+  generateBranchId,
+  generateFolderId,
+  generateConversationId,
+  PREFIXES,
+} from '@/lib/fragment-ids'
+
+// 4 consonant-vowel pairs: positions 0,2,4,6 consonants; 1,3,5,7 vowels.
+const SUFFIX = '(?:[bdfgkmnprstvz][aeiou]){4}'
 
 describe('generateFragmentId', () => {
   it('generates IDs with correct prefix for each built-in type', () => {
-    expect(generateFragmentId('prose')).toMatch(/^pr-[a-z0-9]{6}$/)
-    expect(generateFragmentId('character')).toMatch(/^ch-[a-z0-9]{6}$/)
-    expect(generateFragmentId('guideline')).toMatch(/^gl-[a-z0-9]{6}$/)
-    expect(generateFragmentId('knowledge')).toMatch(/^kn-[a-z0-9]{6}$/)
-    expect(generateFragmentId('image')).toMatch(/^im-[a-z0-9]{6}$/)
-    expect(generateFragmentId('icon')).toMatch(/^ic-[a-z0-9]{6}$/)
+    expect(generateFragmentId('prose')).toMatch(new RegExp(`^pr-${SUFFIX}$`))
+    expect(generateFragmentId('character')).toMatch(new RegExp(`^ch-${SUFFIX}$`))
+    expect(generateFragmentId('guideline')).toMatch(new RegExp(`^gl-${SUFFIX}$`))
+    expect(generateFragmentId('knowledge')).toMatch(new RegExp(`^kn-${SUFFIX}$`))
+    expect(generateFragmentId('image')).toMatch(new RegExp(`^im-${SUFFIX}$`))
+    expect(generateFragmentId('icon')).toMatch(new RegExp(`^ic-${SUFFIX}$`))
   })
 
   it('generates unique IDs', () => {
@@ -16,13 +25,21 @@ describe('generateFragmentId', () => {
     for (let i = 0; i < 100; i++) {
       ids.add(generateFragmentId('prose'))
     }
-    // With 6 chars of base36, collisions in 100 are extremely unlikely
+    // 65^4 ≈ 17.8M combinations; collisions in 100 are extremely unlikely
     expect(ids.size).toBe(100)
   })
 
   it('falls back to first 4 chars for unknown types', () => {
     const id = generateFragmentId('custom')
-    expect(id).toMatch(/^cust-[a-z0-9]{6}$/)
+    expect(id).toMatch(new RegExp(`^cust-${SUFFIX}$`))
+  })
+})
+
+describe('other ID generators', () => {
+  it('use the same 8-char suffix', () => {
+    expect(generateBranchId()).toMatch(new RegExp(`^br-${SUFFIX}$`))
+    expect(generateFolderId()).toMatch(new RegExp(`^fld-${SUFFIX}$`))
+    expect(generateConversationId()).toMatch(new RegExp(`^cv-${SUFFIX}$`))
   })
 })
 

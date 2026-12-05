@@ -74,18 +74,18 @@ Source: `src/lib/fragment-ids.ts`.
 ### Format
 
 ```
-{prefix}-{6 consonant-vowel alternating chars}
+{prefix}-{8 consonant-vowel alternating chars}
 ```
 
-Examples: `pr-bakife`, `ch-gomazu`, `gl-tivone`, `kn-dubera`, `mk-sanoti`
+Examples: `pr-bakifemo`, `ch-gomazuti`, `gl-tivonepa`, `kn-duberasi`, `mk-sanotiku`
 
 ### Generation rules
 
 1. The prefix is looked up from the type → prefix map. If the type isn't in the map, the first 4 lowercase characters of the type name are used.
-2. The suffix is 6 characters with consonant-vowel alternation (positions 0,2,4 are consonants; 1,3,5 are vowels).
+2. The suffix is 8 characters with consonant-vowel alternation (positions 0,2,4,6 are consonants; 1,3,5,7 are vowels). Older stories may hold 6-char IDs; both are valid.
 3. Consonant pool: `bdfgkmnprstvz` (13 chars).
 4. Vowel pool: `aeiou` (5 chars).
-5. This produces ~274k unique IDs per type prefix.
+5. This produces ~17.8M unique IDs per type prefix.
 
 ### Prefix map
 
