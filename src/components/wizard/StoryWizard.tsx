@@ -601,7 +601,6 @@ export function StoryWizard({ storyId, onComplete }: StoryWizardProps) {
               <SetupModelPicker storyId={storyId} disabled={isStreaming} />
               <p className="hidden shrink-0 sm:block">Enter to send, Shift+Enter for a new line</p>
             </div>
-            <p className="mt-1 px-1 text-[0.6875rem] text-muted-foreground">Fragments are saved as the conversation develops.</p>
           </form>
         </div>
       </footer>

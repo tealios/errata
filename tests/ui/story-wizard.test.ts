@@ -23,7 +23,7 @@ describe('StoryWizard', () => {
 
     expect(html).toContain('Shape your story')
     expect(html).toContain('Tell Errata whatever you have')
-    expect(html).toContain('Fragments are saved as the conversation develops')
+    expect(html).not.toContain('Fragments are saved as the conversation develops')
     expect(html).toContain('Open story')
     expect(html).toContain('Story checklist')
     expect(html).toContain('Starting point')
