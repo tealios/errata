@@ -65,7 +65,7 @@ export function SetupModelPicker({ storyId, disabled }: { storyId: string; disab
   }
 
   return (
-    <div className="min-w-0" data-component-id="story-setup-model-picker">
+    <div className={cn('min-w-0 flex-1', open && 'basis-full')} data-component-id="story-setup-model-picker">
       <button
         type="button"
         onClick={() => setOpen(o => !o)}
@@ -87,7 +87,7 @@ export function SetupModelPicker({ storyId, disabled }: { storyId: string; disab
             })}
             disabled={disabled || mutation.isPending}
             inheritLabel={writingProvider ? `Same as writing (${writingProvider.name})` : undefined}
-            className="sm:w-48"
+            className="sm:w-56 sm:flex-none"
             ariaLabel="Story setup provider"
           />
           <ModelSelect

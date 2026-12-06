@@ -597,7 +597,7 @@ export function StoryWizard({ storyId, onComplete }: StoryWizardProps) {
                 )}
               </div>
             </div>
-            <div className="mt-2 flex items-start justify-between gap-4 px-1 text-[0.6875rem] text-muted-foreground">
+            <div className="mt-2 flex flex-wrap items-start justify-between gap-x-4 gap-y-1 px-1 text-[0.6875rem] text-muted-foreground">
               <SetupModelPicker storyId={storyId} disabled={isStreaming} />
               <p className="hidden shrink-0 sm:block">Enter to send, Shift+Enter for a new line</p>
             </div>
