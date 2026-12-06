@@ -105,10 +105,30 @@ export function SettingsView({
     if (visible) panelRef.current?.focus()
   }, [visible])
 
-  const jump = (id: string, behavior: ScrollBehavior = 'smooth') => {
-    clickLockRef.current = Date.now() + 700
+  // Native smooth scroll is slow and its speed can't be set, so tween it by hand.
+  const scrollAnimRef = useRef(0)
+  const jump = (id: string, behavior: 'smooth' | 'instant' = 'smooth') => {
+    const root = scrollRef.current
+    const el = root?.querySelector<HTMLElement>(`#${CSS.escape(id)}`)
+    clickLockRef.current = Date.now() + 400
     setActiveId(id)
-    scrollRef.current?.querySelector(`#${CSS.escape(id)}`)?.scrollIntoView({ behavior, block: 'start' })
+    if (!root || !el) return
+    cancelAnimationFrame(scrollAnimRef.current)
+    const margin = parseFloat(getComputedStyle(el).scrollMarginTop) || 0
+    const max = root.scrollHeight - root.clientHeight
+    const to = Math.min(max, Math.max(0, el.getBoundingClientRect().top - root.getBoundingClientRect().top + root.scrollTop - margin))
+    const from = root.scrollTop
+    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    if (behavior === 'instant' || reduce || Math.abs(to - from) < 2) { root.scrollTop = to; return }
+    const duration = 180
+    const start = performance.now()
+    const step = (now: number) => {
+      const t = Math.min(1, (now - start) / duration)
+      const eased = 1 - Math.pow(1 - t, 3)
+      root.scrollTop = from + (to - from) * eased
+      if (t < 1) scrollAnimRef.current = requestAnimationFrame(step)
+    }
+    scrollAnimRef.current = requestAnimationFrame(step)
   }
 
   // Opened from a link that names a section: land on it.
