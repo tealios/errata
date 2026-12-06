@@ -4,11 +4,24 @@ import { getStory } from '../fragments/storage'
 import { encodeStream } from './encode-stream'
 import { applyStorySetupPlan, generateStorySetupPlan } from '../story-setup/plan'
 import { createLogger } from '../logging'
+import { listPersistedStorySetupFragments } from '../story-setup/sync'
 
 export function storySetupRoutes(dataDir: string) {
   const logger = createLogger('api:story-setup', { dataDir })
 
   return new Elysia({ detail: { tags: ['Story Setup'] } })
+    .get('/stories/:storyId/setup', async ({ params, set }) => {
+      const story = await getStory(dataDir, params.storyId)
+      if (!story) {
+        set.status = 404
+        return { error: 'Story not found' }
+      }
+      // The rail shows what is really on disk, even if the browser's copy of
+      // the conversation was lost or is out of date.
+      return { fragments: await listPersistedStorySetupFragments(dataDir, params.storyId) }
+    }, {
+      detail: { summary: 'The fragments story setup has saved so far' },
+    })
     .post('/stories/:storyId/setup/chat', async ({ params, body, set }) => {
       const story = await getStory(dataDir, params.storyId)
       if (!story) {
@@ -43,6 +56,8 @@ export function storySetupRoutes(dataDir: string) {
             result: t.Optional(t.Any()),
             error: t.Optional(t.String()),
           }))),
+          /** Attachment ids of images on a writer turn. */
+          images: t.Optional(t.Array(t.String(), { maxItems: 8 })),
         })),
       }),
       detail: { summary: 'Continue the conversational story setup' },

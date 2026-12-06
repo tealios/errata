@@ -126,7 +126,7 @@ export interface KeepImageInfo {
   cover?: boolean
 }
 
-function prependImageRef(meta: Record<string, unknown>, imageId: string): Record<string, unknown> {
+export function prependImageRef(meta: Record<string, unknown>, imageId: string): Record<string, unknown> {
   const existing = Array.isArray(meta.visualRefs) ? (meta.visualRefs as Array<{ fragmentId?: unknown }>) : []
   return { ...meta, visualRefs: [{ fragmentId: imageId, kind: 'image' }, ...existing.filter((r) => r?.fragmentId !== imageId)] }
 }

@@ -24,6 +24,8 @@ export interface StorySetupSyncInput {
 export interface PersistedStorySetupFragment extends StorySetupDraftFragment {
   id: string
   content: string
+  /** First image linked to the fragment (its portrait), if any. */
+  imageId?: string
 }
 
 export async function listStorySetupFragmentContext(
@@ -70,7 +72,15 @@ function makeSetupFragment(draft: StorySetupDraftFragment & { content: string },
   }
 }
 
-function toPersisted(fragment: Fragment): PersistedStorySetupFragment {
+/** The fragment's cover image: the first image in `meta.visualRefs`. */
+export function firstImageRef(fragment: Fragment): string | undefined {
+  const refs = Array.isArray(fragment.meta?.visualRefs) ? (fragment.meta.visualRefs as Array<{ fragmentId?: unknown }>) : []
+  const first = refs.find(ref => typeof ref?.fragmentId === 'string')
+  return first?.fragmentId as string | undefined
+}
+
+export function toPersisted(fragment: Fragment): PersistedStorySetupFragment {
+  const imageId = firstImageRef(fragment)
   return {
     id: fragment.id,
     key: fragment.meta.storySetupKey as string,
@@ -78,6 +88,7 @@ function toPersisted(fragment: Fragment): PersistedStorySetupFragment {
     name: fragment.name,
     description: fragment.description,
     content: fragment.content,
+    ...(imageId ? { imageId } : {}),
   }
 }
 
@@ -97,15 +108,6 @@ export async function syncStorySetupSnapshot(
   return withKeyLock(`story-setup:${storyId}`, async () => {
     const story = await getStory(dataDir, storyId)
     if (!story) throw new Error(`Story ${storyId} not found`)
-
-    if (input.story) {
-      await updateStory(dataDir, {
-        ...story,
-        name: input.story.name.trim(),
-        description: input.story.description.trim(),
-        updatedAt: new Date().toISOString(),
-      })
-    }
 
     const existing = await listFragments(dataDir, storyId)
     const setupByKey = new Map(
@@ -127,10 +129,32 @@ export async function syncStorySetupSnapshot(
       }
     }
 
+    if (input.story) {
+      const next = input.story
+      // Re-read under the settings lock so a concurrent settings change (the
+      // model picker, say) isn't overwritten by this stale copy.
+      await withKeyLock(`story-settings:${storyId}`, async () => {
+        const latest = await getStory(dataDir, storyId) ?? story
+        await updateStory(dataDir, {
+          ...latest,
+          name: next.name.trim(),
+          description: next.description.trim(),
+          updatedAt: new Date().toISOString(),
+        })
+      })
+    }
+
     for (const draft of input.fragments) {
       const current = setupByKey.get(draft.key)
       if (current) {
         const content = draft.content?.trim()
+        // The model resends the whole set every turn; don't stack a version
+        // on fragments it didn't actually change.
+        if (
+          current.name === draft.name
+          && current.description === draft.description
+          && (!content || content === current.content)
+        ) continue
         const updated = await updateFragmentVersioned(dataDir, storyId, current.id, {
           name: draft.name,
           description: draft.description,
@@ -155,4 +179,13 @@ export async function syncStorySetupSnapshot(
 
     return { story: input.story, fragments }
   })
+}
+
+/** The setup fragments currently on disk, in story order. */
+export async function listPersistedStorySetupFragments(
+  dataDir: string,
+  storyId: string,
+): Promise<PersistedStorySetupFragment[]> {
+  const { setupFragments } = await listStorySetupFragmentContext(dataDir, storyId)
+  return setupFragments.map(toPersisted)
 }

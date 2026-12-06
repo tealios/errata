@@ -2,7 +2,7 @@ import type { ContextBlock } from '../llm/context-builder'
 import type { AgentBlockContext } from '../agents/agent-block-context'
 import { buildBasePreviewContext } from '../agents/block-helpers'
 import { instructionRegistry } from '../instructions'
-import { listStorySetupFragmentContext } from './sync'
+import { firstImageRef, listStorySetupFragmentContext } from './sync'
 
 export const STORY_SETUP_SYSTEM_PROMPT = `You are Errata's story setup collaborator. Help a writer discover and shape a story through an open-ended conversation.
 
@@ -25,6 +25,8 @@ The fragments array must list the complete current set of fragments managed by t
 
 Nothing is saved unless updateStorySetup succeeds in the current turn. If the tool returns an error, correct the input and call it again. Never tell the writer that something was saved, added, or updated unless the tool confirmed it in this turn; earlier messages in this conversation are a transcript and do not prove anything was saved.
 
+The writer may attach images: character art, moodboards, maps, a cover, a photo of a place. Each user turn that carries images ends with a line listing their ids. Read them as closely as you read the writer's words and let them shape the fragments: a face informs a character's description, a palette informs tone and setting. When an image clearly shows a character or place that has a setup fragment, call keepSetupImage with use "portrait" and that fragment's key (save the fragment first if it is new). When the writer offers an image as the cover, use "cover". Keep mood, style and setting images as "reference" when they would guide future illustrations. If an image's role is unclear, ask in one short line rather than guessing. Never keep an image the writer said not to keep. If you cannot see the images, say so once and work from what the writer tells you about them.
+
 Keep each response concise, usually two to four sentences. Do not expose fragment mechanics. The writer can open the story at any point, so help them notice important ambiguity without delaying them for completeness.`
 
 export function createStorySetupBlocks(ctx: AgentBlockContext): ContextBlock[] {
@@ -39,6 +41,7 @@ export function createStorySetupBlocks(ctx: AgentBlockContext): ContextBlock[] {
       `storySetupKey: ${fragment.meta.storySetupKey}`,
       `type: ${fragment.type}`,
       `description: ${fragment.description}`,
+      ...(firstImageRef(fragment) ? ['has a portrait image'] : []),
       fragment.content,
     ].join('\n')).join('\n\n')}`
     : ''

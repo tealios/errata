@@ -403,4 +403,37 @@ describe('story setup routes', () => {
     expect(call.messages[1].content).toMatch(/Added them all\.[\s\S]*updateStorySetup[\s\S]*failed[\s\S]*too many fragments/)
     expect(call.messages[2]).toEqual({ role: 'user', content: 'I do not see them.' })
   })
+
+  it('returns the setup fragments saved on disk', async () => {
+    await syncStorySetupSnapshot(dataDir, 'story-setup-test', {
+      story: null,
+      fragments: [{ key: 'mara', type: 'character', name: 'Mara', description: 'Courier', content: 'Mara.' }],
+    })
+    const response = await app.fetch(new Request('http://localhost/api/stories/story-setup-test/setup'))
+    expect(response.status).toBe(200)
+    const body = await response.json() as { fragments: Array<{ key: string; name: string }> }
+    expect(body.fragments).toEqual([expect.objectContaining({ key: 'mara', name: 'Mara' })])
+  })
+
+  it('passes attached image ids through to the model and offers keepSetupImage', async () => {
+    mockChatResponse('Is this Mara?')
+    const response = await app.fetch(new Request(
+      'http://localhost/api/stories/story-setup-test/setup/chat',
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          messages: [{ role: 'user', content: 'Here she is.', images: ['att-0123456789abcdef'] }],
+        }),
+      },
+    ))
+    expect(response.status).toBe(200)
+    await response.text()
+    expect(mockAgentCtor).toHaveBeenCalledWith(expect.objectContaining({
+      tools: expect.objectContaining({ keepSetupImage: expect.anything() }),
+    }))
+    const call = mockAgentStream.mock.calls.at(-1)![0] as { messages: Array<{ role: string; content: unknown }> }
+    expect(JSON.stringify(call.messages)).toContain('Attached images: att-0123456789abcdef')
+  })
 })
+
