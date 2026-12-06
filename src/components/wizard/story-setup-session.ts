@@ -20,6 +20,7 @@ const StorySetupSessionSchema = z.object({
       result: z.unknown().optional(),
       error: z.string().optional(),
     })).optional(),
+    images: z.array(z.string()).optional(),
   })),
   checklist: z.array(z.object({
     key: z.enum(['starting-point', 'premise', 'characters', 'goal', 'setting', 'voice', 'opening']),
@@ -33,6 +34,7 @@ const StorySetupSessionSchema = z.object({
     name: z.string(),
     description: z.string(),
     content: z.string(),
+    imageId: z.string().optional(),
   })),
 })
 

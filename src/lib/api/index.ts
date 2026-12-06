@@ -45,6 +45,7 @@ export type {
   StorySetupChecklistItem,
   StorySetupChecklistKey,
   StorySetupDraftFragment,
+  KeptStorySetupImage,
   StorySetupMessage,
   StorySetupPlan,
   StorySetupResult,

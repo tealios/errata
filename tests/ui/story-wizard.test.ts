@@ -36,6 +36,8 @@ describe('StoryWizard', () => {
     expect(html).toContain('Story fragments')
     expect(html).toContain('Fragments will appear here as the idea takes shape')
     expect(html).toContain('data-component-id="story-setup-composer-column"')
+    expect(html).toContain('paste an image')
+    expect(html).toContain('data-component-id="story-setup-progress-compact"')
     expect(html).not.toContain('Begin your story')
     expect(html).not.toContain('Step 1 of')
     expect(html).not.toContain('Create story')

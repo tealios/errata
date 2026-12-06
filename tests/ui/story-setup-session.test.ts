@@ -49,4 +49,17 @@ describe('story setup session', () => {
 
     expect(readStorySetupSession(storage, 'story-test')).toBeNull()
   })
+
+  it('keeps attached image ids and portrait links across reloads', () => {
+    const storage = new MemoryStorage()
+    writeStorySetupSession(storage, 'story-images', {
+      messages: [{ role: 'user', content: 'Her face', images: ['att-0123456789abcdef'] }],
+      checklist: [],
+      draftFragments: [{ key: 'mara', type: 'character', name: 'Mara', description: 'Courier', content: 'Mara.', imageId: 'im-mara' }],
+    })
+    const read = readStorySetupSession(storage, 'story-images')
+    expect(read?.messages[0].images).toEqual(['att-0123456789abcdef'])
+    expect(read?.draftFragments[0].imageId).toBe('im-mara')
+  })
 })
+
