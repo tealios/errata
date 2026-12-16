@@ -3,6 +3,23 @@
 All notable changes to Errata are documented here. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); versions are git tags.
 
+## [1.15.0] — 2026-12-16
+
+### Added
+- **Choose where your stories live** (desktop). Settings > Storage shows the
+  story folder and lets you move it anywhere outside the install folder. Errata
+  restarts, copies your stories into an empty folder (the old one is left as
+  is), or uses the stories already in a folder you point it at. If a chosen
+  folder is on a drive that isn't connected, Errata asks before falling back
+  to the default.
+- Story setup wizard: attach images, draw a cover and character portraits,
+  and pick the model inline.
+
+### Changed
+- Story setup keeps attached images, saves snapshots more forgivingly, and
+  recovers from interrupted streams.
+- Faster jump-scrolling between Settings sections.
+
 ## [1.14.0] — 2026-12-06
 
 ### Added
