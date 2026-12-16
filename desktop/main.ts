@@ -8,6 +8,7 @@ import { join } from 'node:path'
 import { existsSync } from 'node:fs'
 import { startSidecar, type SidecarHandle } from './sidecar'
 import { setupUpdater } from './updater'
+import { prepareDataDir, setupStorage } from './storage'
 import { buildContextMenuTemplate } from './context-menu'
 
 // Warm parchment so the first paint is not a white flash. Matches the bookish palette.
@@ -76,6 +77,7 @@ async function boot() {
   if (devUrl) {
     url = devUrl
   } else {
+    prepareDataDir()
     sidecar = await startSidecar({
       onUnexpectedExit: (code) => {
         if (quitting) return
@@ -91,6 +93,7 @@ async function boot() {
 
   mainWindow = createWindow()
   setupUpdater(mainWindow)
+  setupStorage(mainWindow)
   mainWindow.on('closed', () => {
     mainWindow = null
   })

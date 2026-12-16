@@ -31,6 +31,22 @@ export interface DesktopUpdatePrefs {
   skippedVersion: string | null
 }
 
+export interface DesktopStorageInfo {
+  /** The folder the server is using right now. */
+  current: string
+  /** Where stories live when no custom folder is set. */
+  defaultDir: string
+  isCustom: boolean
+}
+
+export interface DesktopFolderChoice {
+  path: string
+  /** The folder already holds Errata data; switching uses it instead of copying. */
+  hasData: boolean
+  /** Why the folder can't be used, or null. */
+  error: string | null
+}
+
 export interface ErrataDesktop {
   isDesktop: true
   getVersion(): Promise<string>
@@ -45,6 +61,13 @@ export interface ErrataDesktop {
   skipUpdate(version: string): Promise<DesktopUpdatePrefs>
   /** Back up stories, then quit and install the downloaded update. */
   installUpdate(): Promise<void>
+  /** Older desktop builds lack the storage calls, so they are optional. */
+  getStorage?(): Promise<DesktopStorageInfo>
+  /** Native folder picker. Null when cancelled. */
+  chooseStorageFolder?(): Promise<DesktopFolderChoice | null>
+  /** Switch folders (null = default) and restart the app. Copies data into an empty folder. */
+  setStorageFolder?(path: string | null): Promise<{ error: string | null }>
+  openStorageFolder?(): Promise<void>
   /** Subscribe to update-state pushes. Returns an unsubscribe function. */
   onUpdateState(cb: (state: DesktopUpdateState) => void): () => void
 }

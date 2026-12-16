@@ -11,6 +11,7 @@ import { SharingPanel } from '@/components/settings/SharingPanel'
 import { ProseColorsControls } from '@/components/settings/ProseColorsPanel'
 import { CustomTransformsControls } from '@/components/settings/CustomTransformsPanel'
 import { DesktopUpdatesControls } from '@/components/settings/DesktopUpdatesPanel'
+import { DesktopStorageControls, hasDesktopStorage } from '@/components/settings/DesktopStoragePanel'
 import { AboutSection } from '@/components/settings/AboutPanel'
 import { ModelSelect } from '@/components/settings/ModelSelect'
 import { ProviderSelect } from '@/components/settings/ProviderSelect'
@@ -922,6 +923,13 @@ export function SettingsPanel({
       <SettingsSection id="set-erratanet" label="ErrataNet" group="System">
         <ErrataNetSection />
       </SettingsSection>
+
+      {/* Storage (desktop: where stories live) */}
+      {hasDesktopBridge && hasDesktopStorage(getDesktopBridge()) && (
+        <SettingsSection id="set-storage" label="Storage" group="System">
+          <DesktopStorageControls />
+        </SettingsSection>
+      )}
 
       {/* Updates */}
       {hasDesktopBridge && (

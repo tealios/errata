@@ -28,6 +28,18 @@ export interface DesktopUpdatePrefs {
   skippedVersion: string | null
 }
 
+export interface DesktopStorageInfo {
+  current: string
+  defaultDir: string
+  isCustom: boolean
+}
+
+export interface DesktopFolderChoice {
+  path: string
+  hasData: boolean
+  error: string | null
+}
+
 const errataDesktop = {
   isDesktop: true as const,
   getVersion: (): Promise<string> => ipcRenderer.invoke('errata:app:get-version'),
@@ -40,6 +52,11 @@ const errataDesktop = {
   skipUpdate: (version: string): Promise<DesktopUpdatePrefs> =>
     ipcRenderer.invoke('errata:update:skip', version),
   installUpdate: (): Promise<void> => ipcRenderer.invoke('errata:update:install'),
+  getStorage: (): Promise<DesktopStorageInfo> => ipcRenderer.invoke('errata:storage:get'),
+  chooseStorageFolder: (): Promise<DesktopFolderChoice | null> => ipcRenderer.invoke('errata:storage:choose'),
+  setStorageFolder: (path: string | null): Promise<{ error: string | null }> =>
+    ipcRenderer.invoke('errata:storage:set', path),
+  openStorageFolder: (): Promise<void> => ipcRenderer.invoke('errata:storage:open'),
   onUpdateState: (cb: (state: DesktopUpdateState) => void): (() => void) => {
     const listener = (_event: unknown, state: DesktopUpdateState) => cb(state)
     ipcRenderer.on('errata:update:state', listener)

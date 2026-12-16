@@ -10,6 +10,7 @@ import { existsSync, chmodSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { get as httpGet } from 'node:http'
 import { app } from 'electron'
+import { loadDataLocationPrefs, resolveDataDir } from './data-location'
 
 export interface SidecarHandle {
   port: number
@@ -19,9 +20,13 @@ export interface SidecarHandle {
 
 const PREFERRED_DESKTOP_PORT = 3000
 
-/** The story/data directory the server runs against. Shared with the updater's backup. */
+/**
+ * The story/data directory the server runs against. Shared with the updater's backup.
+ * Honors the folder picked in Settings > Storage (see data-location.ts).
+ */
 export function errataDataDir(): string {
-  return join(app.getPath('userData'), 'data')
+  const userData = app.getPath('userData')
+  return resolveDataDir(userData, loadDataLocationPrefs(userData))
 }
 
 /** Ask the OS for a TCP port on loopback, then release it before spawning the sidecar. */
